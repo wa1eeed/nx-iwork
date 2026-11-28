@@ -4,7 +4,8 @@
 // they source the prompt and persist the outcome.
 
 import { db } from '@/lib/db';
-import type { AiMessage, AiProvider, AiTool } from '@/lib/ai';
+import type { AiMessage, AiProvider, AiTool, AiCompletion } from '@/lib/ai';
+import { meteredComplete, type MeterConfig } from '@/lib/billing/metered-complete';
 import { executeTool, type ToolContext } from './tools';
 import { guardToolExecution, policyBlockResult, type Surface } from './tool-policy';
 import { verifyToolExecution } from './tool-verification';
@@ -120,6 +121,11 @@ export interface ToolLoopArgs {
    *  caller sets it (dashboard/public/task/studio); undefined fails closed for
    *  writes. The model never supplies this. */
   surface?: Surface;
+  /** When set, every model call goes through the metered path: a conservative
+   *  budget RESERVATION is taken BEFORE the (paid) provider call and settled with
+   *  the actual usage→cost after (PR-FIN-02). Unset = unmetered (managed token
+   *  bank path / tests), unchanged. Only the non-streaming loop is metered. */
+  meter?: MeterConfig;
   /** Gemini 2.5 thinking budget (0 = off, for snappy interactive chat). */
   thinkingBudget?: number;
   /** Optional trace hook: called after each tool runs (used by the sandbox). */
@@ -145,21 +151,33 @@ export interface ToolLoopResult {
 // round cap is hit). Throws on provider error; callers map that to their own
 // failure shape.
 export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
-  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, onToolResult, surface } = args;
+  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, onToolResult, surface, meter } = args;
   let reply = '';
   let tokensUsed = 0;
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const completion = await provider.complete({
-      system,
-      messages,
-      tier,
-      model,
-      temperature,
-      maxTokens,
-      tools,
-      thinkingBudget,
-    });
+    const request = { system, messages, tier, model, temperature, maxTokens, tools, thinkingBudget };
+    let completion: AiCompletion;
+    if (meter) {
+      // Budget reservation happens BEFORE the paid call; a distinct per-round key
+      // keeps each model call's charge independent while staying idempotent.
+      const m = await meteredComplete(provider, request, {
+        ...meter,
+        ctx: { ...meter.ctx, idempotencyKey: `${meter.ctx.idempotencyKey ?? 'run'}:${round}` },
+      });
+      if (!m.ok) {
+        reply =
+          m.reason === 'over_budget'
+            ? 'توقّف التنفيذ: تم بلوغ حدّ الميزانية المعتمد.'
+            : m.reason === 'no_price'
+              ? 'توقّف التنفيذ: لا يوجد تسعير مُوثّق لهذا النموذج.'
+              : 'تعذّر إكمال الطلب (خطأ المزوّد).';
+        break;
+      }
+      completion = m.completion;
+    } else {
+      completion = await provider.complete(request);
+    }
     tokensUsed += completion.usage.inputTokens + completion.usage.outputTokens;
 
     if (!completion.needsTools || completion.toolCalls.length === 0) {
