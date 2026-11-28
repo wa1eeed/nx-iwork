@@ -44,9 +44,9 @@ SKL/MCP/SCH/HR/ORG/GOAL/MOD/CMD/INTG/CAP/POC/ACC). كل متطلب يُربط ب
 | REQ-ISO-02 | §31 | اختبارات عزل عبر-مستأجر (أدوات/ذاكرة/تخزين/محفظة/MCP) | 1 | PR-D | NOT_IMPLEMENTED | — | staging DB | — |
 | REQ-SEC-01 | §31/مراجعة-6 | Data Egress + Provider Restrictions لكل مستأجر | 2–3 | PR-SEC1 | NOT_IMPLEMENTED | — | — | — |
 | REQ-SEC-02 | §19/مراجعة-6 | موافقة مرتبطة بهوية/معاملات/إصدار + إعادة فحص صلاحية/ميزانية عند التنفيذ | 1–2 | PR-B | NOT_IMPLEMENTED | — | REQ-POL-02 | — |
-| REQ-FIN-01 | §28/§29 | ModelPrice + Versioned Reference Pricing + حساب التكلفة (micros صحيحة، مرجعي+بيع+هامش، cached) — كتالوج بيانات يملؤه Pricing Center | 2 | **PR-FIN 2a59939** | IMPLEMENTED_UNVERIFIED | pricing ×10 | — | ✅ `pricing.ts computeCost/PricingCatalog`؛ typecheck 0 + vitest 86/8. غير موصول بالقياس بعد |
+| REQ-FIN-01 | §28/§29 | ModelPrice + Versioned Reference Pricing + حساب التكلفة (micros صحيحة، مرجعي+بيع+هامش، cached) — كتالوج بيانات يملؤه Pricing Center | 2 | **PR-FIN 9d2e314** | IMPLEMENTED_UNVERIFIED | pricing ×10 | — | ✅ `pricing.ts computeCost/PricingCatalog`؛ typecheck 0 + vitest 86/8. غير موصول بالقياس بعد |
 | REQ-FIN-02 | §28 | Usage Ledger + Metering + Reservation/Settlement **مُخزَّنة** + idempotent charges (DB) | 2 | PR-FIN2 | NOT_IMPLEMENTED | — | REQ-IDEM-01 + قاعدة | رياضيات الحجز/التسوية جاهزة؛ **السجلّ المُخزَّن متبقٍّ** |
-| REQ-FIN-03 | §3/§34 | Budget Guard (per-run/experiment/tenant/agent) + سقف $5 | 2 | **PR-FIN 2a59939** | IMPLEMENTED_UNVERIFIED | pricing ×10 | REQ-FIN-01 | ✅ `checkBudget/reservation/settlement` (نقيّ)؛ الإنفاذ الحيّ في المسار متبقٍّ |
+| REQ-FIN-03 | §3/§34 | Budget Guard (per-run/experiment/tenant/agent) + سقف $5 | 2 | **PR-FIN 9d2e314** | IMPLEMENTED_UNVERIFIED | pricing ×10 | REQ-FIN-01 | ✅ `checkBudget/reservation/settlement` (نقيّ)؛ الإنفاذ الحيّ في المسار متبقٍّ |
 | REQ-GW-01 | §24 | AI Gateway غير قابلة للتجاوز (router/health/retry/circuit/fallback) | 2 | PR-GW1 | PARTIALLY_IMPLEMENTED | — | — | `AiProvider` قائم |
 | REQ-CLA-01 | §25 | Claude: streaming + structured + اختبار اتصال (إصلاح المحوّل) | 2 | PR-CLA1 | PARTIALLY_IMPLEMENTED | — | key (Secret) | محوّل REST قائم بلا streaming |
 | REQ-INTG-01 | §26 | Integration Gateway (registry/creds/metering/budget/audit/rate) | 3–4 | PR-INTG1 | NOT_IMPLEMENTED | — | Control Plane | — |
