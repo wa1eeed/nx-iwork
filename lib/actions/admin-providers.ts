@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import { db } from '@/lib/db';
 import { requireSuperAdmin } from '@/lib/admin';
 import {
   setProviderKey,
@@ -27,6 +28,10 @@ export async function saveProviderKey(input: { provider: string; apiKey: string;
   const apiKey = (input.apiKey ?? '').trim();
   if (apiKey.length < 8) return { ok: false, error: 'invalid_key' };
   await setProviderKey(provider.data, apiKey, input.label?.trim() || null);
+  // Audit the change (NEVER the key itself).
+  await db.auditLog.create({
+    data: { userId: admin.userId, action: 'provider.key_saved', entityType: 'ProviderCredential', entityId: provider.data },
+  });
   revalidatePath('/admin/providers');
   return { ok: true };
 }
@@ -37,6 +42,9 @@ export async function toggleProvider(provider: string, enabled: boolean): Promis
   const p = providerSchema.safeParse(provider);
   if (!p.success) return { ok: false, error: 'invalid_provider' };
   await setProviderEnabled(p.data, enabled);
+  await db.auditLog.create({
+    data: { userId: admin.userId, action: enabled ? 'provider.enabled' : 'provider.disabled', entityType: 'ProviderCredential', entityId: p.data },
+  });
   revalidatePath('/admin/providers');
   return { ok: true };
 }
@@ -48,6 +56,15 @@ export async function testProvider(provider: string): Promise<ConnectionTestResu
   const p = providerSchema.safeParse(provider);
   if (!p.success) return { ok: false, error: 'invalid_provider' };
   const res = await testProviderConnection(p.data);
+  await db.auditLog.create({
+    data: {
+      userId: admin.userId,
+      action: 'provider.connection_test',
+      entityType: 'ProviderCredential',
+      entityId: p.data,
+      metadata: { ok: res.ok, model: res.model ?? null, latencyMs: res.latencyMs ?? null },
+    },
+  });
   revalidatePath('/admin/providers');
   return res;
 }
