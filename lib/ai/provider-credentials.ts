@@ -1,0 +1,132 @@
+// ============================================================================
+// Platform AI-provider credentials — Super-Admin managed  (BZNSS 2.0 §4/§7)
+// ----------------------------------------------------------------------------
+// Lets the owner add / activate / test a provider API key (e.g. Claude) from the
+// Super-Admin console WITHOUT a code change or redeploy. Keys are stored ENCRYPTED
+// (AES-256-GCM, lib/encryption) in ProviderCredential. Resolution order at runtime:
+//   1) ProviderCredential (enabled) → decrypt
+//   2) environment variable (bootstrap / local)
+// The decrypted key is NEVER returned to the client; only masked metadata is.
+// ============================================================================
+
+import { db } from "@/lib/db";
+import { encrypt, decrypt } from "@/lib/encryption";
+import { createAnthropicProvider } from "./providers/anthropic";
+import { createOpenAiProvider } from "./providers/openai";
+import { createGoogleProvider } from "./providers/google";
+import { createVertexProvider, isVertexConfigured } from "./providers/vertex";
+import type { AiProvider } from "./types";
+
+export const MANAGED_PROVIDERS = ["anthropic", "openai", "google", "vertex"] as const;
+export type ManagedProvider = (typeof MANAGED_PROVIDERS)[number];
+
+const ENV_FALLBACK: Record<string, () => string | undefined> = {
+  anthropic: () => process.env.ANTHROPIC_API_KEY,
+  openai: () => process.env.OPENAI_API_KEY,
+  google: () => process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY,
+};
+
+/** The platform API key for a provider: DB (enabled, decrypted) → env fallback. */
+export async function resolveProviderKey(provider: string): Promise<string | null> {
+  const cred = await db.providerCredential.findUnique({
+    where: { provider },
+    select: { apiKeyEnc: true, enabled: true },
+  });
+  if (cred?.enabled && cred.apiKeyEnc) {
+    try {
+      return decrypt(cred.apiKeyEnc);
+    } catch (err) {
+      // ENCRYPTION_KEY rotated or corrupt payload → fall back to env, log.
+      console.error("provider credential decrypt failed:", provider, err);
+    }
+  }
+  return ENV_FALLBACK[provider]?.() ?? null;
+}
+
+/** Async platform provider — uses the Super-Admin key (DB) or env. Vertex uses ADC. */
+export async function platformProviderAsync(provider: string): Promise<AiProvider | null> {
+  if (provider === "vertex") return isVertexConfigured() ? createVertexProvider() : null;
+  const key = await resolveProviderKey(provider);
+  if (!key) return null;
+  if (provider === "openai") return createOpenAiProvider(key);
+  if (provider === "google") return createGoogleProvider(key);
+  if (provider === "anthropic") return createAnthropicProvider(key);
+  return null;
+}
+
+// ---- Super-Admin management (callers must already be authorized) ------------
+
+/** Store (encrypt + upsert) a provider key and enable it. */
+export async function setProviderKey(provider: string, apiKey: string, label?: string | null): Promise<void> {
+  const apiKeyEnc = encrypt(apiKey);
+  await db.providerCredential.upsert({
+    where: { provider },
+    create: { provider, apiKeyEnc, label: label ?? null, enabled: true },
+    update: { apiKeyEnc, label: label ?? null, enabled: true },
+  });
+}
+
+export async function setProviderEnabled(provider: string, enabled: boolean): Promise<void> {
+  await db.providerCredential.updateMany({ where: { provider }, data: { enabled } });
+}
+
+export interface ProviderCredentialView {
+  provider: string;
+  enabled: boolean;
+  label: string | null;
+  configured: boolean; // a DB key exists
+  envFallback: boolean; // an env var exists
+  lastTestedAt: Date | null;
+  lastTestOk: boolean | null;
+}
+
+/** Masked listing for the admin UI — NEVER includes the key. */
+export async function listProviderCredentials(): Promise<ProviderCredentialView[]> {
+  const rows = await db.providerCredential.findMany({
+    select: { provider: true, enabled: true, label: true, lastTestedAt: true, lastTestOk: true },
+  });
+  const byProvider = new Map(rows.map((r) => [r.provider, r]));
+  return MANAGED_PROVIDERS.map((provider) => {
+    const r = byProvider.get(provider);
+    return {
+      provider,
+      enabled: r?.enabled ?? false,
+      label: r?.label ?? null,
+      configured: !!r,
+      envFallback: provider === "vertex" ? isVertexConfigured() : !!ENV_FALLBACK[provider]?.(),
+      lastTestedAt: r?.lastTestedAt ?? null,
+      lastTestOk: r?.lastTestOk ?? null,
+    };
+  });
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  model?: string;
+  latencyMs?: number;
+  error?: string;
+}
+
+/** A minimal live call to verify the key works. Records the outcome. NOTE: this
+ *  is a real (tiny) provider call — invoke only on an explicit admin action. */
+export async function testProviderConnection(provider: string): Promise<ConnectionTestResult> {
+  const p = await platformProviderAsync(provider);
+  if (!p) return { ok: false, error: "not_configured" };
+  const started = Date.now();
+  try {
+    const r = await p.complete({
+      system: "connectivity check",
+      messages: [{ role: "user", content: "ping" }],
+      tier: "HAIKU",
+      temperature: 0,
+      maxTokens: 1,
+      timeoutMs: 20_000,
+    });
+    const latencyMs = Date.now() - started;
+    await db.providerCredential.updateMany({ where: { provider }, data: { lastTestedAt: new Date(), lastTestOk: true } });
+    return { ok: true, model: r.model, latencyMs };
+  } catch (err) {
+    await db.providerCredential.updateMany({ where: { provider }, data: { lastTestedAt: new Date(), lastTestOk: false } });
+    return { ok: false, error: (err as Error).message.slice(0, 200) };
+  }
+}

@@ -2409,3 +2409,22 @@ model IdempotencyRecord {
   @@unique([companyId, key])
   @@index([companyId, status])
 }
+
+// ========================================
+// Platform AI-provider credentials, managed by the Super Admin (BZNSS 2.0 §4/§7).
+// Lets the owner add/activate a provider API key (e.g. Claude) from the admin
+// console — ENCRYPTED at rest (AES-256-GCM, lib/encryption) — WITHOUT a code
+// change or redeploy. Resolution order at runtime: this table (enabled) → env
+// var fallback (bootstrap). Platform-level (no tenant): super-admin only.
+model ProviderCredential {
+  id           String    @id @default(cuid())
+  provider     String    @unique // 'anthropic' | 'openai' | 'google' | 'vertex'
+  apiKeyEnc    String    @db.Text // AES-256-GCM encrypted API key (never returned to the client)
+  enabled      Boolean   @default(true)
+  label        String?
+  lastTestedAt DateTime?
+  lastTestOk   Boolean?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
