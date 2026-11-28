@@ -2428,3 +2428,66 @@ model ProviderCredential {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// ========================================
+// Early Financial Foundation — persistent layer (BZNSS 2.0 PR-FIN-02, §28/§29).
+// Money is integer MICROS (1 unit = 1_000_000). Prices are versioned + immutable
+// (a change adds a new row); the catalog picks the latest effective ≤ now.
+model ModelPrice {
+  id                     String   @id @default(cuid())
+  provider               String
+  model                  String
+  currency               String   @default("USD")
+  inputMicrosPer1M       Int
+  outputMicrosPer1M      Int
+  cachedInputMicrosPer1M Int?
+  retailMarkupBps        Int? // basis points over reference; 10000 = 1.0x
+  pricingVersion         String
+  effectiveFrom          DateTime @default(now())
+  createdAt              DateTime @default(now())
+
+  @@index([provider, model, effectiveFrom])
+}
+
+// Auditable usage ledger: one row per model call. A RESERVED row is created
+// BEFORE the (paid) call (conservative estimate), then SETTLED with the real
+// usage→cost after, or RELEASED on failure. idempotencyKey dedupes double-charge.
+model UsageEvent {
+  id                  String   @id @default(cuid())
+  companyId           String
+  agentId             String?
+  runId               String?
+  taskId              String?
+  provider            String
+  model               String
+  module              String?
+  inputTokens         Int      @default(0)
+  outputTokens        Int      @default(0)
+  cachedTokens        Int      @default(0)
+  estimatedMicros     Int      @default(0)
+  referenceCostMicros Int      @default(0)
+  retailMicros        Int      @default(0)
+  currency            String   @default("USD")
+  pricingVersion      String?
+  status              String // RESERVED | SETTLED | RELEASED
+  idempotencyKey      String?  @unique
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([companyId, createdAt])
+  @@index([status])
+}
+
+// A spendable account per scope (experiment / tenant / agent). Reservation is an
+// ATOMIC conditional UPDATE (reserved+settled+amount ≤ limit) → concurrent calls
+// can never exceed the limit. This backs the ≤ $5 live-test cap.
+model BudgetAccount {
+  id             String   @id @default(cuid())
+  scope          String   @unique // e.g. 'experiment:live-claude' | 'tenant:<id>' | 'agent:<id>'
+  currency       String   @default("USD")
+  limitMicros    Int
+  reservedMicros Int      @default(0)
+  settledMicros  Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
