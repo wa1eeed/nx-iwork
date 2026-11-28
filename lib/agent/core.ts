@@ -8,9 +8,37 @@ import type { AiMessage, AiProvider, AiTool } from '@/lib/ai';
 import { executeTool, type ToolContext } from './tools';
 import { guardToolExecution, policyBlockResult, type Surface } from './tool-policy';
 import { verifyToolExecution } from './tool-verification';
+import { runIdempotent, prismaIdemStore, fingerprintOperation, idemOutcomeToContent } from '@/lib/runtime/idempotency';
 
 // Safety cap on tool round-trips per turn — a confused model can't loop forever.
 export const MAX_TOOL_ROUNDS = 5;
+
+// Side-effecting write tools get DB-backed idempotency (REQ-POL-02b/PR-C): a
+// retried / resumed / concurrent duplicate replays the stored result instead of
+// re-running the side-effect. The fingerprint (tool + canonical args) is derived
+// server-side, so the model cannot bypass dedup.
+const IDEMPOTENT_TOOLS = new Set([
+  'create_lead', 'create_task', 'create_record', 'create_agent',
+  'create_booking', 'create_order', 'create_output',
+  'update_lead', 'update_booking', 'update_record', 'update_task_status',
+]);
+
+// One allowed tool's execution: run → evidence-based verify, wrapped in
+// idempotency for writes. The SINGLE place a business tool runs in the loop.
+async function executeVerified(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+): Promise<string> {
+  const runVerified = async () => (await verifyToolExecution(name, await executeTool(name, args, ctx), ctx)).content;
+  if (!IDEMPOTENT_TOOLS.has(name)) return runVerified();
+  const outcome = await runIdempotent(
+    prismaIdemStore(db),
+    { companyId: ctx.companyId, operation: name, fingerprint: fingerprintOperation(name, args) },
+    runVerified,
+  );
+  return idemOutcomeToContent(outcome);
+}
 
 // Pulls the agent plus the company context the system prompt needs. findFirst
 // with companyId enforces tenant isolation.
@@ -144,18 +172,13 @@ export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      // REQ-POL-02b: deterministic Policy Gate BEFORE the tool's side-effects.
-      // The model cannot bypass or influence this; a blocked call never executes.
+      // Unified path (REQ-POL-02b/VER-02b/PR-C): Policy Gate → execute → verify →
+      // idempotency, BEFORE any side-effect. The model cannot bypass or influence it.
       const decision = await guardToolExecution(call.name, call.args, ctx, surface);
-      let result: string;
-      if (decision.effect === 'allow') {
-        const raw = await executeTool(call.name, call.args, ctx);
-        // REQ-VER-02b: evidence-based completion — a write is "verified" only when
-        // read back within the tenant; otherwise marked executed_but_unverified.
-        result = (await verifyToolExecution(call.name, raw, ctx)).content;
-      } else {
-        result = policyBlockResult(decision);
-      }
+      const result =
+        decision.effect === 'allow'
+          ? await executeVerified(call.name, call.args, ctx)
+          : policyBlockResult(decision);
       onToolResult?.({ name: call.name, args: call.args, result });
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: result });
     }
@@ -216,16 +239,12 @@ export async function runToolLoopStream(
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      // REQ-POL-02b + REQ-VER-02b: deterministic Policy Gate before side-effects,
-      // then evidence-based verification of the result.
+      // Unified path (REQ-POL-02b/VER-02b/PR-C): Policy Gate → execute → verify → idempotency.
       const decision = await guardToolExecution(call.name, call.args, ctx, surface);
-      let result: string;
-      if (decision.effect === 'allow') {
-        const raw = await executeTool(call.name, call.args, ctx);
-        result = (await verifyToolExecution(call.name, raw, ctx)).content;
-      } else {
-        result = policyBlockResult(decision);
-      }
+      const result =
+        decision.effect === 'allow'
+          ? await executeVerified(call.name, call.args, ctx)
+          : policyBlockResult(decision);
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: result });
     }
 

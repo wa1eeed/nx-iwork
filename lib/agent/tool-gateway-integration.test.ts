@@ -15,6 +15,12 @@ vi.mock("@/lib/db", () => ({
     customer: { findFirst: vi.fn(async () => ({ id: "c1" })) },
     task: { findFirst: vi.fn(async () => ({ id: "t1" })) },
     objectRecord: { findFirst: vi.fn(async () => ({ id: "r1" })) },
+    idempotencyRecord: {
+      create: vi.fn(async () => ({})),
+      findUnique: vi.fn(async () => null),
+      update: vi.fn(async () => ({})),
+      delete: vi.fn(async () => ({})),
+    },
   },
 }));
 vi.mock("./tools", () => ({
