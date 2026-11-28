@@ -9,7 +9,14 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import type { AiProvider, AiMessage } from "@/lib/ai";
 
-vi.mock("@/lib/db", () => ({ db: { agent: { findFirst: vi.fn() } } }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    agent: { findFirst: vi.fn() },
+    customer: { findFirst: vi.fn(async () => ({ id: "c1" })) },
+    task: { findFirst: vi.fn(async () => ({ id: "t1" })) },
+    objectRecord: { findFirst: vi.fn(async () => ({ id: "r1" })) },
+  },
+}));
 vi.mock("./tools", () => ({
   executeTool: vi.fn(async () => JSON.stringify({ ok: true, data: { id: "rec_1" } })),
   getToolsForAgent: vi.fn(() => [
