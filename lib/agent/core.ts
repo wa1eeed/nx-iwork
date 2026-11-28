@@ -23,8 +23,9 @@ const IDEMPOTENT_TOOLS = new Set([
   'update_lead', 'update_booking', 'update_record', 'update_task_status',
 ]);
 
-// One allowed tool's execution: run → evidence-based verify, wrapped in
-// idempotency for writes. The SINGLE place a business tool runs in the loop.
+// One allowed tool's execution. For writes it is wrapped in runIdempotent, whose
+// ATOMIC CLAIM happens BEFORE executeTool (the side-effect) — a duplicate never
+// executes — then evidence-based verify. The SINGLE place a business tool runs.
 async function executeVerified(
   name: string,
   args: Record<string, unknown>,
@@ -172,8 +173,8 @@ export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      // Unified path (REQ-POL-02b/VER-02b/PR-C): Policy Gate → execute → verify →
-      // idempotency, BEFORE any side-effect. The model cannot bypass or influence it.
+      // Unified path: Policy Gate → idempotency atomic-claim → execute (side-effect)
+      // → verify → settle. The claim precedes any side-effect; the model cannot bypass it.
       const decision = await guardToolExecution(call.name, call.args, ctx, surface);
       const result =
         decision.effect === 'allow'
@@ -239,7 +240,7 @@ export async function runToolLoopStream(
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      // Unified path (REQ-POL-02b/VER-02b/PR-C): Policy Gate → execute → verify → idempotency.
+      // Unified path: Policy Gate → idempotency atomic-claim → execute → verify → settle.
       const decision = await guardToolExecution(call.name, call.args, ctx, surface);
       const result =
         decision.effect === 'allow'
