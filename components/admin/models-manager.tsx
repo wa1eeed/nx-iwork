@@ -20,6 +20,31 @@ export interface ModelRow {
 const PROVIDERS = ['vertex', 'google', 'anthropic', 'openai'] as const;
 const TIERS = ['HAIKU', 'SONNET', 'OPUS'] as const;
 
+// Known models per provider → one-click prefill of id + label + tier. Keeps the
+// free-text id for anything newer. This is what makes the picker show models
+// BY PROVIDER instead of a bare id box + a tier dropdown.
+type Suggestion = { modelId: string; label: string; tier: (typeof TIERS)[number] };
+const PROVIDER_MODELS: Record<string, Suggestion[]> = {
+  anthropic: [
+    { modelId: 'claude-opus-4-8', label: 'Claude Opus 4.8', tier: 'OPUS' },
+    { modelId: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', tier: 'SONNET' },
+    { modelId: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', tier: 'HAIKU' },
+  ],
+  openai: [
+    { modelId: 'gpt-4o', label: 'GPT-4o', tier: 'OPUS' },
+    { modelId: 'gpt-4o-mini', label: 'GPT-4o mini', tier: 'HAIKU' },
+    { modelId: 'o3', label: 'OpenAI o3', tier: 'OPUS' },
+  ],
+  google: [
+    { modelId: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'OPUS' },
+    { modelId: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'SONNET' },
+  ],
+  vertex: [
+    { modelId: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', tier: 'OPUS' },
+    { modelId: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tier: 'SONNET' },
+  ],
+};
+
 const PROVIDER_STYLE: Record<string, string> = {
   vertex: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
   google: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
@@ -79,13 +104,35 @@ export function ModelsManager({ models }: { models: ModelRow[] }) {
           </select>
           <input className={cn(input, 'flex-1 min-w-[10rem]')} placeholder="model id (e.g. gemini-2.5-pro, gpt-4o)" value={form.modelId} onChange={(e) => setForm((f) => ({ ...f, modelId: e.target.value }))} dir="ltr" />
           <input className={cn(input, 'flex-1 min-w-[9rem]')} placeholder="Display name" value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
-          <select className={input} value={form.tier} onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value }))}>
-            {TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+            Tier (capability, not the model)
+            <select className={input} value={form.tier} onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value }))}>
+              {TIERS.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
           <button onClick={add} disabled={busy || !form.modelId.trim() || !form.label.trim()} className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-2 text-sm font-medium text-background transition hover:opacity-90 disabled:opacity-50">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add
           </button>
         </div>
+        {/* Per-provider known models — click to prefill id + name + tier. */}
+        {(PROVIDER_MODELS[form.provider] ?? []).length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground">{form.provider} models:</span>
+            {PROVIDER_MODELS[form.provider].map((s) => (
+              <button
+                key={s.modelId}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, modelId: s.modelId, label: s.label, tier: s.tier }))}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 font-medium transition hover:bg-accent',
+                  form.modelId === s.modelId && 'border-primary bg-primary/5 ring-1 ring-primary',
+                )}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Registry */}

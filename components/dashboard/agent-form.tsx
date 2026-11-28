@@ -130,6 +130,14 @@ const DEFAULTS: AgentFormValues = {
   spendApprovalCapSar: null,
 };
 
+// Human labels for the model picker's provider groups.
+const PROVIDER_LABEL: Record<string, string> = {
+  anthropic: 'Anthropic · Claude',
+  openai: 'OpenAI',
+  google: 'Google · Gemini',
+  vertex: 'Google Vertex',
+};
+
 export function AgentForm({
   departments,
   managers,
@@ -142,7 +150,7 @@ export function AgentForm({
   managers: { id: string; name: string }[];
   initial?: AgentFormValues;
   templates?: TemplateHint[];
-  /** Enabled AI models from the registry, filtered to the active provider. */
+  /** Enabled AI models from every CONNECTED vendor, grouped by provider in the picker. */
   models?: { id: string; label: string; provider: string; tier?: string }[];
   onUseTemplate?: (templateType: string) => void;
 }) {
@@ -539,8 +547,17 @@ export function AgentForm({
             {models.length > 0 ? (
               <select className={selectCls} value={v.aiModelId} onChange={(e) => pickModel(e.target.value)}>
                 <option value="">{t('aiModelDefault')}</option>
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
+                {Object.entries(
+                  models.reduce<Record<string, typeof models>>((acc, m) => {
+                    (acc[m.provider] ??= []).push(m);
+                    return acc;
+                  }, {}),
+                ).map(([prov, list]) => (
+                  <optgroup key={prov} label={PROVIDER_LABEL[prov] ?? prov}>
+                    {list.map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             ) : (

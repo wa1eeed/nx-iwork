@@ -9,7 +9,7 @@ import { deptHue } from '@/lib/ui/dept-accent';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
-import { getProviderForCompany } from '@/lib/ai';
+import { connectedProviders } from '@/lib/ai/provider-credentials';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { AgentForm, type AgentFormValues } from '@/components/dashboard/agent-form';
@@ -146,18 +146,19 @@ export default async function AgentProfilePage({
   const fromSkills = new Set(skillTools.filter((tId) => !agent.permissions.includes(tId)));
   const hasMcp = agent.permissions.length === 0 || agent.permissions.includes('use_mcp');
 
-  // Model picker: only models on the company's ACTIVE provider actually run
-  // (a cross-provider pick is silently dropped at inference), so filter to it.
-  const [allModels, providerResult] = await Promise.all([
+  // Model picker: offer models for EVERY connected vendor. A pinned model routes
+  // to its own provider via platform creds (getProviderForModel), so the picker
+  // is no longer limited to the company's default provider. Falls back to all
+  // enabled models when no vendor is connected yet.
+  const [allModels, connected] = await Promise.all([
     db.aiModel.findMany({
       where: { enabled: true },
       orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }],
       select: { id: true, label: true, provider: true, tier: true },
     }),
-    getProviderForCompany(companyId),
+    connectedProviders(),
   ]);
-  const activeProvider = providerResult.ok ? providerResult.provider.id : null;
-  const aiModels = activeProvider ? allModels.filter((m) => m.provider === activeProvider) : allModels;
+  const aiModels = connected.size ? allModels.filter((m) => connected.has(m.provider)) : allModels;
   const initialPersona = parsePersonaConfig(agent.personaConfig);
   const initial: AgentFormValues = {
     id: agent.id,

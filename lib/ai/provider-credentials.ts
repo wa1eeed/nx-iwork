@@ -101,6 +101,16 @@ export async function listProviderCredentials(): Promise<ProviderCredentialView[
   });
 }
 
+/** Providers that can actually run a call NOW: an enabled DB key, or an env/ADC
+ *  fallback. Used by the agent model picker so it offers models for every
+ *  connected vendor (not just the company's default provider). */
+export async function connectedProviders(): Promise<Set<string>> {
+  const list = await listProviderCredentials();
+  return new Set(
+    list.filter((p) => (p.configured && p.enabled) || p.envFallback).map((p) => p.provider),
+  );
+}
+
 export interface ConnectionTestResult {
   ok: boolean;
   model?: string;

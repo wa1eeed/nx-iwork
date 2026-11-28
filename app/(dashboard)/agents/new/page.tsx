@@ -6,7 +6,7 @@ import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
 import { getActiveTemplates } from '@/lib/agent/templates';
 import { AgentCreator, type TemplateCard } from '@/components/dashboard/agent-creator';
-import { getProviderForCompany } from '@/lib/ai';
+import { connectedProviders } from '@/lib/ai/provider-credentials';
 
 function len(v: unknown): number {
   return Array.isArray(v) ? v.length : 0;
@@ -41,14 +41,16 @@ export default async function NewAgentPage() {
           orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }],
           select: { id: true, label: true, provider: true, tier: true },
         }),
-        getProviderForCompany(companyId),
+        connectedProviders(),
       ])
-    : [[], [], [], [], null];
+    : [[], [], [], [], new Set<string>()];
 
-  // Only models on the active provider actually run — filter so the picker can't
-  // offer a model that would be silently dropped at inference.
-  const activeProvider = providerResult && providerResult.ok ? providerResult.provider.id : null;
-  const models = activeProvider ? allModels.filter((m) => m.provider === activeProvider) : allModels;
+  // Offer models for EVERY connected vendor (a pinned model routes to its own
+  // provider via platform creds — getProviderForModel), not just the company's
+  // default provider. Fall back to all enabled models when nothing is connected
+  // yet, so the picker is never empty on a fresh install.
+  const connected = providerResult as Set<string>;
+  const models = connected.size ? allModels.filter((m) => connected.has(m.provider)) : allModels;
 
   const cards: TemplateCard[] = templates.map((tpl) => ({
     templateType: tpl.templateType,
