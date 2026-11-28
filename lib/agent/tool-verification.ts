@@ -30,11 +30,16 @@ type Entity = "customer" | "task" | "objectRecord" | "agent";
 // Per-tool evidence mapping — where the real record id lives in each tool's
 // `data`, and which tenant-scoped entity to read back. Based on the actual
 // `ok({...})` payloads in tools.ts (ok(data) => {ok:true, data}).
-const WRITE_VERIFY: Record<string, { idOf: (data: unknown) => string | undefined; entity: Entity }> = {
-  create_lead: { idOf: (d) => pick(d, ["customer", "id"]), entity: "customer" },
-  create_task: { idOf: (d) => pick(d, ["task", "id"]), entity: "task" },
-  create_record: { idOf: (d) => pick(d, ["recordId"]), entity: "objectRecord" },
-  create_agent: { idOf: (d) => pick(d, ["agentId"]), entity: "agent" },
+const WRITE_VERIFY: Record<
+  string,
+  { idOf: (d: unknown) => string | undefined; entity: Entity; claimedValue?: (d: unknown) => string | undefined }
+> = {
+  // Postcondition includes a CORE FIELD match (not just id+companyId): the row
+  // read back must also match the operation's claimed value (§2).
+  create_lead: { idOf: (d) => pick(d, ["customer", "id"]), entity: "customer", claimedValue: (d) => pick(d, ["customer", "name"]) },
+  create_task: { idOf: (d) => pick(d, ["task", "id"]), entity: "task", claimedValue: (d) => pick(d, ["task", "title"]) },
+  create_record: { idOf: (d) => pick(d, ["recordId"]), entity: "objectRecord", claimedValue: (d) => pick(d, ["title"]) },
+  create_agent: { idOf: (d) => pick(d, ["agentId"]), entity: "agent", claimedValue: (d) => pick(d, ["name"]) },
 };
 
 function pick(obj: unknown, path: string[]): string | undefined {
@@ -47,18 +52,33 @@ function pick(obj: unknown, path: string[]): string | undefined {
   return typeof cur === "string" && cur ? cur : undefined;
 }
 
-async function existsScoped(entity: Entity, id: string, companyId: string): Promise<boolean> {
+interface ScopedCheck {
+  found: boolean;
+  matches: boolean; // true if no claimed value, else the core field equals it
+}
+
+/** Tenant-scoped read-back of the core field. An id that exists only under
+ *  ANOTHER tenant returns found:false (the where is {id, companyId}). */
+async function verifyScoped(entity: Entity, id: string, companyId: string, claimed?: string): Promise<ScopedCheck> {
   const where = { id, companyId };
-  const select = { id: true } as const;
+  const ok = (val: string | null | undefined): ScopedCheck => ({ found: true, matches: claimed == null || val === claimed });
   switch (entity) {
-    case "customer":
-      return !!(await db.customer.findFirst({ where, select }));
-    case "task":
-      return !!(await db.task.findFirst({ where, select }));
-    case "objectRecord":
-      return !!(await db.objectRecord.findFirst({ where, select }));
-    case "agent":
-      return !!(await db.agent.findFirst({ where, select }));
+    case "customer": {
+      const r = await db.customer.findFirst({ where, select: { id: true, name: true } });
+      return r ? ok(r.name) : { found: false, matches: false };
+    }
+    case "task": {
+      const r = await db.task.findFirst({ where, select: { id: true, title: true } });
+      return r ? ok(r.title) : { found: false, matches: false };
+    }
+    case "objectRecord": {
+      const r = await db.objectRecord.findFirst({ where, select: { id: true, title: true } });
+      return r ? ok(r.title) : { found: false, matches: false };
+    }
+    case "agent": {
+      const r = await db.agent.findFirst({ where, select: { id: true, name: true } });
+      return r ? ok(r.name) : { found: false, matches: false };
+    }
   }
 }
 
@@ -101,8 +121,10 @@ export async function verifyToolExecution(
   const id = map.idOf(parsed.value.data);
   if (!id) return augment(raw, "executed_but_unverified"); // ok:true but no evidence id
 
-  const exists = await existsScoped(map.entity, id, ctx.companyId);
-  // Found within the tenant → verified. Absent / other tenant → unverified.
-  // Do NOT re-execute the write.
-  return augment(raw, exists ? "verified" : "executed_but_unverified", exists ? id : undefined);
+  const claimed = map.claimedValue?.(parsed.value.data);
+  const check = await verifyScoped(map.entity, id, ctx.companyId, claimed);
+  // Verified ONLY when the row exists within the tenant AND its core field matches
+  // the requested operation. Absent / other-tenant / field-mismatch → unverified,
+  // and we do NOT re-execute the write.
+  return check.found && check.matches ? augment(raw, "verified", id) : augment(raw, "executed_but_unverified");
 }

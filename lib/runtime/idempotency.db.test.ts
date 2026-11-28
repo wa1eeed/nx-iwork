@@ -89,21 +89,22 @@ run("PR-C idempotency on real Postgres", () => {
     expect(n).toBe(1);
   });
 
-  it("stuck CLAIMED (crash after write, before result) is reclaimable once stale (recovery)", async () => {
-    // Simulate a claim that never completed (worker died mid-flight).
+  it("CRASH AFTER WRITE, before result persist: stuck CLAIMED → needs_reconciliation, NOT re-run", async () => {
+    // Simulate a worker that died mid-flight leaving a CLAIMED row (the side-effect
+    // may already have committed). This must NOT be blindly re-executed.
     await runIdempotent(prismaIdemStore(db), { companyId: CO, operation: op, fingerprint: fp }, async () => {
-      throw new Error("stop"); // leaves FAILED; emulate stuck by forcing CLAIMED below
+      throw new Error("stop");
     });
     await db.idempotencyRecord.updateMany({ where: { companyId: CO }, data: { status: "CLAIMED" } });
-    // A store whose clock is far ahead sees the CLAIMED row as stale → reclaimable.
+    // A store whose clock is far ahead sees the CLAIMED row as stale.
     const future = () => Date.now() + 10 * 60 * 1000;
     let n = 0;
     const r = await runIdempotent(prismaIdemStore(db, future), { companyId: CO, operation: op, fingerprint: fp }, async () => {
       n++;
-      return "RECOVERED";
+      return "SHOULD_NOT_RUN";
     });
-    expect(r).toEqual({ outcome: "executed", result: "RECOVERED" });
-    expect(n).toBe(1);
+    expect(r.outcome).toBe("needs_reconciliation");
+    expect(n).toBe(0); // no double side-effect
   });
 
   it("tenant isolation: same key under different tenants both execute", async () => {

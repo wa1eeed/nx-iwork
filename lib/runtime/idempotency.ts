@@ -24,6 +24,10 @@ export interface ExistingClaim {
   status: ClaimStatus;
   fingerprint: string;
   resultJson?: string | null;
+  /** True when a CLAIMED row is older than the stale threshold — i.e. a worker
+   *  likely crashed mid-flight. Such a claim is NOT auto-re-run (the side-effect
+   *  may already have committed); it needs reconciliation. */
+  stale?: boolean;
 }
 
 /** Storage port — the real impl is Prisma; tests use an in-memory fake that
@@ -60,6 +64,7 @@ export type IdemOutcome =
   | { outcome: "executed"; result: string }
   | { outcome: "deduped"; result: string } // replayed; side-effect NOT re-run
   | { outcome: "in_progress" } // a concurrent duplicate is still running
+  | { outcome: "needs_reconciliation"; reason: string } // crashed mid-flight; effect uncertain — do NOT blindly re-run
   | { outcome: "conflict_key_reused"; reason: string } // same key, different params
   | { outcome: "failed"; reason: string };
 
@@ -80,7 +85,15 @@ export async function runIdempotent(
       return { outcome: "conflict_key_reused", reason: "idempotency key reused with different parameters" };
     }
     if (claim.status === "COMPLETED") return { outcome: "deduped", result: claim.resultJson ?? "" };
-    if (claim.status === "CLAIMED") return { outcome: "in_progress" };
+    if (claim.status === "CLAIMED") {
+      // A stale CLAIMED = a worker crashed mid-flight AFTER possibly committing the
+      // side-effect but before persisting the result. Re-running could double the
+      // effect, so (without a shared transaction) we DO NOT re-run — we require
+      // reconciliation. A fresh CLAIMED is simply a concurrent duplicate in flight.
+      return claim.stale
+        ? { outcome: "needs_reconciliation", reason: "stale claim — effect uncertain, needs reconciliation" }
+        : { outcome: "in_progress" };
+    }
     return { outcome: "failed", reason: "prior attempt failed" };
   }
 
@@ -105,6 +118,8 @@ export function idemOutcomeToContent(o: IdemOutcome): string {
       return o.result;
     case "in_progress":
       return JSON.stringify({ ok: false, error: "عملية مماثلة قيد التنفيذ؛ لم تُعَد.", idempotency: "in_progress" });
+    case "needs_reconciliation":
+      return JSON.stringify({ ok: false, error: o.reason, idempotency: "needs_reconciliation" });
     case "conflict_key_reused":
       return JSON.stringify({ ok: false, error: o.reason, idempotency: "conflict" });
     case "failed":
@@ -138,16 +153,20 @@ export function prismaIdemStore(db: PrismaIdemClient, now: () => number = Date.n
         if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;
         const existing = await db.idempotencyRecord.findUnique({ where: whereKey(companyId, key) });
         if (!existing) return "claimed"; // row vanished between create and read → treat as winnable
-        const stale = existing.status === "CLAIMED" && now() - existing.updatedAt.getTime() > STALE_CLAIM_MS;
-        if (existing.status === "FAILED" || stale) {
-          // Recovery: a failed or crashed-mid-flight claim is re-runnable.
+        if (existing.status === "FAILED") {
+          // A prior attempt threw before completing. We caught it and recorded
+          // FAILED, so it is safe to re-claim and retry (transient-failure path).
           await db.idempotencyRecord.update({
             where: whereKey(companyId, key),
             data: { status: "CLAIMED", fingerprint, resultJson: null },
           });
           return "claimed";
         }
-        return { status: existing.status as ClaimStatus, fingerprint: existing.fingerprint, resultJson: existing.resultJson };
+        // CLAIMED: report staleness so the caller can decide (fresh = concurrent
+        // in-flight → in_progress; stale = crashed mid-flight → needs reconciliation,
+        // NOT a blind re-run, because the side-effect may already have committed).
+        const stale = existing.status === "CLAIMED" && now() - existing.updatedAt.getTime() > STALE_CLAIM_MS;
+        return { status: existing.status as ClaimStatus, fingerprint: existing.fingerprint, resultJson: existing.resultJson, stale };
       }
     },
     async complete(companyId, key, resultJson) {
