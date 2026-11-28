@@ -8,6 +8,7 @@ import { createAnthropicProvider } from './providers/anthropic';
 import { createGoogleProvider } from './providers/google';
 import { createOpenAiProvider } from './providers/openai';
 import { createVertexProvider, isVertexConfigured } from './providers/vertex';
+import { platformProviderAsync } from './provider-credentials';
 import type { AiProvider, AiProviderId } from './types';
 
 export * from './types';
@@ -24,8 +25,20 @@ export function getAiMode(): AiMode {
 }
 
 export type GetProviderResult =
-  | { ok: true; provider: AiProvider }
+  | {
+      ok: true;
+      provider: AiProvider;
+      /** True when the chosen provider spends the PLATFORM's own paid key
+       *  (anthropic/openai/google via platform creds) rather than managed Vertex
+       *  (token bank) or a customer BYOK key. Paid calls MUST go through the
+       *  metered path (reserve→call→settle); callers fail closed otherwise. */
+      paid?: boolean;
+      providerId?: string;
+    }
   | { ok: false; reason: 'no_settings' | 'no_key' | 'decrypt_failed' | 'vertex_not_configured' };
+
+// Vendors that bill the platform's own money (not the managed Vertex token bank).
+const PAID_PLATFORM = new Set(['anthropic', 'openai', 'google']);
 
 function buildProvider(providerId: string, apiKey: string): AiProvider {
   // CompanyApiSettings.byokProvider is a free-text column; normalise it.
@@ -89,7 +102,18 @@ export async function getProviderForModel(
   model: { provider: string; enabled: boolean } | null | undefined
 ): Promise<GetProviderResult> {
   const base = await getProviderForCompany(companyId);
-  return providerForAgentModel(base, model);
+  // A pinned registry model carries its vendor. Resolve that vendor's platform
+  // key from the Super-Admin credential store (DB, encrypted) → env fallback, so
+  // a key added in the admin console activates (e.g.) Claude without a redeploy.
+  if (model && model.enabled) {
+    if (base.ok && base.provider.id === model.provider) {
+      return { ...base, paid: PAID_PLATFORM.has(model.provider), providerId: model.provider };
+    }
+    const pinned = await platformProviderAsync(model.provider);
+    if (pinned) return { ok: true, provider: pinned, paid: PAID_PLATFORM.has(model.provider), providerId: model.provider };
+    // Vendor not configured → fall through to the company default (tier map).
+  }
+  return base;
 }
 
 export async function getProviderForCompany(

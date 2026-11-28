@@ -4,11 +4,43 @@
 // they source the prompt and persist the outcome.
 
 import { db } from '@/lib/db';
-import type { AiMessage, AiProvider, AiTool } from '@/lib/ai';
+import type { AiMessage, AiProvider, AiTool, AiCompletion } from '@/lib/ai';
+import { meteredComplete, type MeterConfig } from '@/lib/billing/metered-complete';
 import { executeTool, type ToolContext } from './tools';
+import { guardToolExecution, policyBlockResult, type Surface } from './tool-policy';
+import { verifyToolExecution } from './tool-verification';
+import { runIdempotent, prismaIdemStore, fingerprintOperation, idemOutcomeToContent } from '@/lib/runtime/idempotency';
 
 // Safety cap on tool round-trips per turn — a confused model can't loop forever.
 export const MAX_TOOL_ROUNDS = 5;
+
+// Side-effecting write tools get DB-backed idempotency (REQ-POL-02b/PR-C): a
+// retried / resumed / concurrent duplicate replays the stored result instead of
+// re-running the side-effect. The fingerprint (tool + canonical args) is derived
+// server-side, so the model cannot bypass dedup.
+const IDEMPOTENT_TOOLS = new Set([
+  'create_lead', 'create_task', 'create_record', 'create_agent',
+  'create_booking', 'create_order', 'create_output',
+  'update_lead', 'update_booking', 'update_record', 'update_task_status',
+]);
+
+// One allowed tool's execution. For writes it is wrapped in runIdempotent, whose
+// ATOMIC CLAIM happens BEFORE executeTool (the side-effect) — a duplicate never
+// executes — then evidence-based verify. The SINGLE place a business tool runs.
+async function executeVerified(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+): Promise<string> {
+  const runVerified = async () => (await verifyToolExecution(name, await executeTool(name, args, ctx), ctx)).content;
+  if (!IDEMPOTENT_TOOLS.has(name)) return runVerified();
+  const outcome = await runIdempotent(
+    prismaIdemStore(db),
+    { companyId: ctx.companyId, operation: name, fingerprint: fingerprintOperation(name, args) },
+    runVerified,
+  );
+  return idemOutcomeToContent(outcome);
+}
 
 // Pulls the agent plus the company context the system prompt needs. findFirst
 // with companyId enforces tenant isolation.
@@ -85,6 +117,15 @@ export interface ToolLoopArgs {
   /** The tools to offer — already filtered to the company's enabled modules. */
   tools: AiTool[];
   ctx: ToolContext;
+  /** Execution surface — drives the central Policy Gate (REQ-POL-02b). Each
+   *  caller sets it (dashboard/public/task/studio); undefined fails closed for
+   *  writes. The model never supplies this. */
+  surface?: Surface;
+  /** When set, every model call goes through the metered path: a conservative
+   *  budget RESERVATION is taken BEFORE the (paid) provider call and settled with
+   *  the actual usage→cost after (PR-FIN-02). Unset = unmetered (managed token
+   *  bank path / tests), unchanged. Only the non-streaming loop is metered. */
+  meter?: MeterConfig;
   /** Gemini 2.5 thinking budget (0 = off, for snappy interactive chat). */
   thinkingBudget?: number;
   /** Optional trace hook: called after each tool runs (used by the sandbox). */
@@ -110,21 +151,33 @@ export interface ToolLoopResult {
 // round cap is hit). Throws on provider error; callers map that to their own
 // failure shape.
 export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
-  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, onToolResult } = args;
+  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, onToolResult, surface, meter } = args;
   let reply = '';
   let tokensUsed = 0;
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const completion = await provider.complete({
-      system,
-      messages,
-      tier,
-      model,
-      temperature,
-      maxTokens,
-      tools,
-      thinkingBudget,
-    });
+    const request = { system, messages, tier, model, temperature, maxTokens, tools, thinkingBudget };
+    let completion: AiCompletion;
+    if (meter) {
+      // Budget reservation happens BEFORE the paid call; a distinct per-round key
+      // keeps each model call's charge independent while staying idempotent.
+      const m = await meteredComplete(provider, request, {
+        ...meter,
+        ctx: { ...meter.ctx, idempotencyKey: `${meter.ctx.idempotencyKey ?? 'run'}:${round}` },
+      });
+      if (!m.ok) {
+        reply =
+          m.reason === 'over_budget'
+            ? 'توقّف التنفيذ: تم بلوغ حدّ الميزانية المعتمد.'
+            : m.reason === 'no_price'
+              ? 'توقّف التنفيذ: لا يوجد تسعير مُوثّق لهذا النموذج.'
+              : 'تعذّر إكمال الطلب (خطأ المزوّد).';
+        break;
+      }
+      completion = m.completion;
+    } else {
+      completion = await provider.complete(request);
+    }
     tokensUsed += completion.usage.inputTokens + completion.usage.outputTokens;
 
     if (!completion.needsTools || completion.toolCalls.length === 0) {
@@ -138,7 +191,13 @@ export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      const result = await executeTool(call.name, call.args, ctx);
+      // Unified path: Policy Gate → idempotency atomic-claim → execute (side-effect)
+      // → verify → settle. The claim precedes any side-effect; the model cannot bypass it.
+      const decision = await guardToolExecution(call.name, call.args, ctx, surface);
+      const result =
+        decision.effect === 'allow'
+          ? await executeVerified(call.name, call.args, ctx)
+          : policyBlockResult(decision);
       onToolResult?.({ name: call.name, args: call.args, result });
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: result });
     }
@@ -160,7 +219,7 @@ export async function runToolLoopStream(
   args: ToolLoopArgs,
   onDelta: (delta: string) => void
 ): Promise<ToolLoopResult> {
-  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, streamFinalOnly } = args;
+  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, streamFinalOnly, surface } = args;
   if (!provider.completeStream) {
     const r = await runToolLoop(args);
     onDelta(r.reply);
@@ -199,7 +258,12 @@ export async function runToolLoopStream(
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      const result = await executeTool(call.name, call.args, ctx);
+      // Unified path: Policy Gate → idempotency atomic-claim → execute → verify → settle.
+      const decision = await guardToolExecution(call.name, call.args, ctx, surface);
+      const result =
+        decision.effect === 'allow'
+          ? await executeVerified(call.name, call.args, ctx)
+          : policyBlockResult(decision);
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: result });
     }
 

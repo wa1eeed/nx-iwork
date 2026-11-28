@@ -12,6 +12,8 @@ import { loadAgentWithContext, runToolLoop, runToolLoopStream, agentModelId, ski
 import { getMcpToolsForCompany } from '@/lib/mcp/registry';
 import { recallMemoryBlock } from './memory';
 import { getToolsForAgent } from './tools';
+import { requirePaidBilling } from '@/lib/billing/paid-guard';
+import type { MeterConfig } from '@/lib/billing/metered-complete';
 
 // How many recent messages form the agent's "working memory". Kept small to
 // bound token cost; older context will come from episodic/semantic memory.
@@ -37,6 +39,7 @@ export type RunAgentResult =
         | 'decrypt_failed'
         | 'vertex_not_configured'
         | 'billing_limit'
+        | 'billing_blocked'
         | 'provider_error';
       message?: string;
     };
@@ -82,6 +85,20 @@ export async function runAgentChat(
   if (!providerResult.ok) return { ok: false, reason: providerResult.reason };
   if (!budget.ok) return { ok: false, reason: budget.reason };
   if (!agentBudget.ok) return { ok: false, reason: 'billing_limit' };
+
+  // Mandatory financial enforcement for a PAID platform provider (fail-closed).
+  let meter: MeterConfig | undefined;
+  if (providerResult.paid) {
+    const paidModel = agentModelId(agent.aiModel, providerResult.provider.id) ?? agent.model;
+    const billing = await requirePaidBilling({
+      companyId,
+      agentId,
+      providerId: providerResult.providerId ?? providerResult.provider.id,
+      model: paidModel,
+    });
+    if (!billing.ok) return { ok: false, reason: 'billing_blocked', message: billing.reason };
+    meter = billing.meter;
+  }
 
   const messages: AiMessage[] = history
     .reverse()
@@ -160,6 +177,8 @@ export async function runAgentChat(
       tools,
       thinkingBudget: 0, // interactive dashboard chat → no thinking, snappy first token
       ctx: { companyId, agentId },
+      surface: 'DASHBOARD' as const, // owner dashboard chat (REQ-POL-02b)
+      meter, // set only for paid platform providers → metered path
       onToolResult: () => {
         toolCount += 1;
       },
@@ -171,7 +190,9 @@ export async function runAgentChat(
           onDelta(d);
         }
       : undefined;
-    ({ reply, tokensUsed } = timedDelta
+    // Streaming is not metered yet, so a PAID provider is forced through the
+    // non-streaming metered loop (owner: temporarily block unmetered streaming).
+    ({ reply, tokensUsed } = timedDelta && !meter
       ? await runToolLoopStream(loopArgs, timedDelta)
       : await runToolLoop(loopArgs));
     logTiming('ok');
