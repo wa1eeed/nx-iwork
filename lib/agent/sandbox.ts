@@ -5,6 +5,8 @@
 // agent before pointing it at customers. Tokens are still charged (real inference).
 
 import { getProviderForModel } from '@/lib/ai';
+import { requirePaidBilling } from '@/lib/billing/paid-guard';
+import type { MeterConfig } from '@/lib/billing/metered-complete';
 import type { AiMessage } from '@/lib/ai';
 import { checkTokenBudget, chargeTokens } from '@/lib/billing/tokens';
 import { checkAgentBudget, chargeAgentTokens } from '@/lib/billing/agent-tokens';
@@ -43,6 +45,19 @@ export async function runAgentSandbox(
 
   const providerResult = await getProviderForModel(companyId, agent.aiModel);
   if (!providerResult.ok) return { ok: false, reason: providerResult.reason };
+
+  // Mandatory financial enforcement (fail-closed) for a PAID platform provider.
+  let meter: MeterConfig | undefined;
+  if (providerResult.paid) {
+    const billing = await requirePaidBilling({
+      companyId,
+      agentId,
+      providerId: providerResult.providerId ?? providerResult.provider.id,
+      model: agentModelId(agent.aiModel, providerResult.provider.id) ?? agent.model,
+    });
+    if (!billing.ok) return { ok: false, reason: `billing_blocked:${billing.reason}` };
+    meter = billing.meter;
+  }
 
   const budget = await checkTokenBudget(companyId);
   if (!budget.ok) return { ok: false, reason: budget.reason };
@@ -91,6 +106,7 @@ export async function runAgentSandbox(
       tools,
       ctx: { companyId, agentId },
       surface: 'STUDIO' as const, // Agent Studio test harness (REQ-POL-02b)
+      meter, // paid platform provider → metered path
       onToolResult: (t) => {
         let ok = true;
         try {

@@ -15,6 +15,7 @@ import { createAnthropicProvider } from "./providers/anthropic";
 import { createOpenAiProvider } from "./providers/openai";
 import { createGoogleProvider } from "./providers/google";
 import { createVertexProvider, isVertexConfigured } from "./providers/vertex";
+import { ensureBudget, reserveBudget, settleBudget, recordUsage } from "@/lib/billing/usage-ledger";
 import type { AiProvider } from "./types";
 
 export const MANAGED_PROVIDERS = ["anthropic", "openai", "google", "vertex"] as const;
@@ -109,10 +110,22 @@ export interface ConnectionTestResult {
 
 /** A minimal live call to verify the key works. Records the outcome. NOTE: this
  *  is a real (tiny) provider call — invoke only on an explicit admin action. */
+const CONNTEST_SCOPE = "connection-test";
+const CONNTEST_LIMIT_MICROS = 100_000; // $0.10 total cap for connection probes
+const CONNTEST_PROBE_MICROS = 2_000; // ~$0.002 reserved per 1-token probe
+
 export async function testProviderConnection(provider: string): Promise<ConnectionTestResult> {
   const p = await platformProviderAsync(provider);
   if (!p) return { ok: false, error: "not_configured" };
+
+  // The connection test is a real (tiny) PAID call → it too must go through the
+  // financial controls: reserve against a small connection-test budget first.
+  await ensureBudget(CONNTEST_SCOPE, CONNTEST_LIMIT_MICROS);
+  const reserved = await reserveBudget(CONNTEST_SCOPE, CONNTEST_PROBE_MICROS);
+  if (!reserved.ok) return { ok: false, error: "budget" }; // fail-closed
+
   const started = Date.now();
+  const idem = `conntest:${provider}:${started}`;
   try {
     const r = await p.complete({
       system: "connectivity check",
@@ -123,9 +136,20 @@ export async function testProviderConnection(provider: string): Promise<Connecti
       timeoutMs: 20_000,
     });
     const latencyMs = Date.now() - started;
+    await settleBudget(CONNTEST_SCOPE, CONNTEST_PROBE_MICROS, CONNTEST_PROBE_MICROS);
+    await recordUsage(
+      { companyId: "platform", provider, model: r.model, idempotencyKey: idem },
+      { status: "SETTLED", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, estimatedMicros: CONNTEST_PROBE_MICROS, retailMicros: CONNTEST_PROBE_MICROS },
+    );
     await db.providerCredential.updateMany({ where: { provider }, data: { lastTestedAt: new Date(), lastTestOk: true } });
     return { ok: true, model: r.model, latencyMs };
   } catch (err) {
+    // Uncertain financial outcome: do NOT assume no cost. Keep the reservation as
+    // a PENDING ledger entry for reconciliation rather than releasing it.
+    await recordUsage(
+      { companyId: "platform", provider, model: "unknown", idempotencyKey: idem },
+      { status: "RESERVED", estimatedMicros: CONNTEST_PROBE_MICROS },
+    );
     await db.providerCredential.updateMany({ where: { provider }, data: { lastTestedAt: new Date(), lastTestOk: false } });
     return { ok: false, error: (err as Error).message.slice(0, 200) };
   }

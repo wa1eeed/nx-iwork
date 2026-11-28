@@ -15,6 +15,8 @@ import { loadAgentWithContext, runToolLoop, agentModelId, skillPromptBlock, skil
 import { getMcpToolsForCompany } from '@/lib/mcp/registry';
 import { recallMemoryBlock } from './memory';
 import { getToolsForAgent } from './tools';
+import { requirePaidBilling } from '@/lib/billing/paid-guard';
+import type { MeterConfig } from '@/lib/billing/metered-complete';
 
 export type RunTaskResult =
   | { ok: true; result: string; tokensUsed: number }
@@ -28,6 +30,7 @@ export type RunTaskResult =
         | 'decrypt_failed'
         | 'vertex_not_configured'
         | 'billing_limit'
+        | 'billing_blocked'
         | 'already_running'
         | 'provider_error';
       message?: string;
@@ -64,6 +67,23 @@ export async function runAgentTask(
   // company's default provider (managed Vertex / BYOK) runs the tier.
   const providerResult = await getProviderForModel(companyId, agent.aiModel);
   if (!providerResult.ok) return { ok: false, reason: providerResult.reason };
+
+  // Mandatory financial enforcement: a PAID platform provider runs ONLY with a
+  // documented price + a budget account (fail-closed otherwise — never an unmetered
+  // paid call). The atomic reservation/settlement happens in the metered loop.
+  const modelId = agentModelId(agent.aiModel, providerResult.provider.id);
+  let meter: MeterConfig | undefined;
+  if (providerResult.paid) {
+    const billing = await requirePaidBilling({
+      companyId,
+      agentId: agent.id,
+      taskId,
+      providerId: providerResult.providerId ?? providerResult.provider.id,
+      model: modelId ?? agent.model,
+    });
+    if (!billing.ok) return { ok: false, reason: 'billing_blocked', message: billing.reason };
+    meter = billing.meter;
+  }
 
   // Managed mode: refuse before spending if the token bank is empty.
   const budget = await checkTokenBudget(companyId);
@@ -129,12 +149,13 @@ export async function runAgentTask(
       system,
       messages,
       tier: agent.model,
-      model: agentModelId(agent.aiModel, providerResult.provider.id),
+      model: modelId,
       temperature: agent.temperature,
       maxTokens: agent.maxTokens,
       tools: wantsMcp ? [...baseTools, ...(await getMcpToolsForCompany(companyId))] : baseTools,
       ctx: { companyId, agentId: agent.id },
       surface: 'TASK' as const, // autonomous/scheduled/delegated task (REQ-POL-02b)
+      meter, // set only for paid platform providers → metered path (reserve→settle)
     });
 
     const endedAt = new Date();

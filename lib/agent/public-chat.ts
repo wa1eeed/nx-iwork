@@ -101,6 +101,13 @@ export async function runPublicAgentChat(
   // company default provider fetched above. Sync override — no extra round-trip.
   const effective = providerForAgentModel(providerResult, agent.aiModel);
   if (!effective.ok) return { ok: false, reason: 'unavailable' };
+  // Paid platform models (anthropic/openai/google on the platform key) are not
+  // metered on the public STREAMING widget yet → block them (fail-closed) so no
+  // unmetered paid call can happen here. Managed Vertex (token bank) + BYOK run
+  // normally. This is a temporary block until streaming metering lands.
+  if (agent.aiModel?.enabled && ['anthropic', 'openai', 'google'].includes(agent.aiModel.provider)) {
+    return { ok: false, reason: 'unavailable' };
+  }
   // Budget exhausted → the widget can't reply. Alert the owner (throttled) so they
   // top up instead of losing customers silently — this is the customer-facing
   // surface, so a dead chat is real lost business.
