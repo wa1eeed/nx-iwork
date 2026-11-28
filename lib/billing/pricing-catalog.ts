@@ -40,6 +40,7 @@ export async function addModelPrice(input: {
   cachedInputMicrosPer1M?: number | null;
   retailMarkupBps?: number | null;
   pricingVersion: string;
+  source?: string | null;
   effectiveFrom?: Date;
 }): Promise<void> {
   await db.modelPrice.create({
@@ -52,7 +53,12 @@ export async function addModelPrice(input: {
       cachedInputMicrosPer1M: input.cachedInputMicrosPer1M ?? null,
       retailMarkupBps: input.retailMarkupBps ?? null,
       pricingVersion: input.pricingVersion,
+      source: input.source ?? null,
       effectiveFrom: input.effectiveFrom ?? new Date(),
     },
   });
+}
+
+export async function listModelPrices() {
+  return db.modelPrice.findMany({ orderBy: [{ provider: "asc" }, { model: "asc" }, { effectiveFrom: "desc" }] });
 }

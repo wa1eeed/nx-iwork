@@ -2443,6 +2443,7 @@ model ModelPrice {
   cachedInputMicrosPer1M Int?
   retailMarkupBps        Int? // basis points over reference; 10000 = 1.0x
   pricingVersion         String
+  source                 String? // provenance: official pricing URL / note (owner-recorded)
   effectiveFrom          DateTime @default(now())
   createdAt              DateTime @default(now())
 
