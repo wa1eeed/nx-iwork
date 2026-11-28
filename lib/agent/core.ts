@@ -6,6 +6,7 @@
 import { db } from '@/lib/db';
 import type { AiMessage, AiProvider, AiTool } from '@/lib/ai';
 import { executeTool, type ToolContext } from './tools';
+import { guardToolExecution, policyBlockResult, type Surface } from './tool-policy';
 
 // Safety cap on tool round-trips per turn — a confused model can't loop forever.
 export const MAX_TOOL_ROUNDS = 5;
@@ -85,6 +86,10 @@ export interface ToolLoopArgs {
   /** The tools to offer — already filtered to the company's enabled modules. */
   tools: AiTool[];
   ctx: ToolContext;
+  /** Execution surface — drives the central Policy Gate (REQ-POL-02b). Each
+   *  caller sets it (dashboard/public/task/studio); undefined fails closed for
+   *  writes. The model never supplies this. */
+  surface?: Surface;
   /** Gemini 2.5 thinking budget (0 = off, for snappy interactive chat). */
   thinkingBudget?: number;
   /** Optional trace hook: called after each tool runs (used by the sandbox). */
@@ -110,7 +115,7 @@ export interface ToolLoopResult {
 // round cap is hit). Throws on provider error; callers map that to their own
 // failure shape.
 export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
-  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, onToolResult } = args;
+  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, onToolResult, surface } = args;
   let reply = '';
   let tokensUsed = 0;
 
@@ -138,7 +143,13 @@ export async function runToolLoop(args: ToolLoopArgs): Promise<ToolLoopResult> {
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      const result = await executeTool(call.name, call.args, ctx);
+      // REQ-POL-02b: deterministic Policy Gate BEFORE the tool's side-effects.
+      // The model cannot bypass or influence this; a blocked call never executes.
+      const decision = await guardToolExecution(call.name, call.args, ctx, surface);
+      const result =
+        decision.effect === 'allow'
+          ? await executeTool(call.name, call.args, ctx)
+          : policyBlockResult(decision);
       onToolResult?.({ name: call.name, args: call.args, result });
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: result });
     }
@@ -160,7 +171,7 @@ export async function runToolLoopStream(
   args: ToolLoopArgs,
   onDelta: (delta: string) => void
 ): Promise<ToolLoopResult> {
-  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, streamFinalOnly } = args;
+  const { provider, system, messages, tier, model, temperature, maxTokens, tools, ctx, thinkingBudget, streamFinalOnly, surface } = args;
   if (!provider.completeStream) {
     const r = await runToolLoop(args);
     onDelta(r.reply);
@@ -199,7 +210,12 @@ export async function runToolLoopStream(
       toolCalls: completion.toolCalls,
     });
     for (const call of completion.toolCalls) {
-      const result = await executeTool(call.name, call.args, ctx);
+      // REQ-POL-02b: deterministic Policy Gate BEFORE the tool's side-effects.
+      const decision = await guardToolExecution(call.name, call.args, ctx, surface);
+      const result =
+        decision.effect === 'allow'
+          ? await executeTool(call.name, call.args, ctx)
+          : policyBlockResult(decision);
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: result });
     }
 

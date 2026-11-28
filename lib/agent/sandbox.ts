@@ -90,6 +90,7 @@ export async function runAgentSandbox(
       maxTokens: agent.maxTokens,
       tools,
       ctx: { companyId, agentId },
+      surface: 'STUDIO' as const, // Agent Studio test harness (REQ-POL-02b)
       onToolResult: (t) => {
         let ok = true;
         try {

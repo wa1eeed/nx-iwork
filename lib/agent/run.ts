@@ -160,6 +160,7 @@ export async function runAgentChat(
       tools,
       thinkingBudget: 0, // interactive dashboard chat → no thinking, snappy first token
       ctx: { companyId, agentId },
+      surface: 'DASHBOARD' as const, // owner dashboard chat (REQ-POL-02b)
       onToolResult: () => {
         toolCount += 1;
       },

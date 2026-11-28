@@ -187,6 +187,7 @@ export async function runPublicAgentChat(
     // token-by-token streaming since the owner benefits from seeing tool activity.)
     streamFinalOnly: true,
     ctx: { companyId, agentId },
+    surface: 'PUBLIC_WIDGET' as const, // customer-facing widget/channel (REQ-POL-02b)
   };
 
   let reply: string;

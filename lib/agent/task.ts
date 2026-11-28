@@ -134,6 +134,7 @@ export async function runAgentTask(
       maxTokens: agent.maxTokens,
       tools: wantsMcp ? [...baseTools, ...(await getMcpToolsForCompany(companyId))] : baseTools,
       ctx: { companyId, agentId: agent.id },
+      surface: 'TASK' as const, // autonomous/scheduled/delegated task (REQ-POL-02b)
     });
 
     const endedAt = new Date();
