@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
 import { toast } from 'sonner';
 import { Radar, Send, Mic, Bot, Crown, Sparkles, Loader2, Radio, Bell, Activity } from 'lucide-react';
@@ -104,6 +105,7 @@ export function CommandCenter({ initial, conductorId, locale }: Props) {
           conductorId: data.conductorId,
           stats: data.stats,
           pendingApprovals: data.pendingApprovals,
+          exec: data.exec,
           agents: data.agents,
           activity: data.activity,
         });
@@ -301,6 +303,26 @@ export function CommandCenter({ initial, conductorId, locale }: Props) {
           <StatPill color="#64748b" label={en ? 'Idle' : 'متوقف'} value={state.stats.paused} />
         </div>
       </div>
+
+      {/* Executive summary — real operational KPIs (no vanity metrics). */}
+      <div className="relative z-10 grid grid-cols-2 gap-2 px-4 pt-2 sm:grid-cols-3 sm:px-6 lg:grid-cols-5">
+        <ExecTile href="/approvals" label={en ? 'Need you' : 'تنتظر قرارك'} value={state.pendingApprovals} accent="#a78bfa" />
+        <ExecTile href="/hire" label={en ? 'Pending hires' : 'توظيف معلّق'} value={state.exec.jobProposalsPending} accent="#22d3ee" />
+        <ExecTile href="/outputs" label={en ? 'Deliverables' : 'مخرجات للمراجعة'} value={state.exec.deliverablesAwaiting} accent="#34d399" />
+        <ExecTile href="/agent-work" label={en ? 'Open tasks' : 'مهام مفتوحة'} value={state.exec.openTasks} accent="#fbbf24" />
+        <ExecTile label={en ? 'Verified (7d)' : 'موثّقة (7أيام)'} value={state.exec.verifiedActions7d} accent="#f472b6" />
+      </div>
+      {state.exec.budgetLimitMicros != null && (
+        <div className="relative z-10 px-4 pt-2 text-xs text-cyan-200/70 sm:px-6">
+          {en ? 'Spend this month' : 'إنفاق هذا الشهر'}:{' '}
+          <b className="text-cyan-100" dir="ltr">{ccMoney(state.exec.spendMicros, state.exec.currency)}</b>
+          {' · '}
+          {en ? 'Budget left' : 'المتبقّي'}:{' '}
+          <b className="text-cyan-100" dir="ltr">
+            {ccMoney(state.exec.budgetRemainingMicros ?? 0, state.exec.currency)} / {ccMoney(state.exec.budgetLimitMicros, state.exec.currency)}
+          </b>
+        </div>
+      )}
 
       <div className="relative z-10 grid gap-4 p-4 sm:p-6 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Radar */}
@@ -567,6 +589,37 @@ function StatPill({ color, label, value }: { color: string; label: string; value
       <span className="font-semibold">{value}</span>
       <span className="text-slate-400">{label}</span>
     </span>
+  );
+}
+
+function ccMoney(micros: number, currency: string): string {
+  return `${currency === 'USD' ? '$' : ''}${(micros / 1_000_000).toFixed(2)}${currency === 'USD' ? '' : ' ' + currency}`;
+}
+
+// One executive KPI tile in the Command Center. Links to its workspace when a
+// href is given, and highlights when it has items needing attention.
+function ExecTile({ href, label, value, accent }: { href?: string; label: string; value: number; accent: string }) {
+  const active = value > 0;
+  const inner = (
+    <div
+      className={cn(
+        'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition',
+        active ? 'border-white/15 bg-white/[0.06]' : 'border-white/10 bg-white/[0.03]',
+        href && 'hover:bg-white/[0.1]',
+      )}
+    >
+      <span className="truncate text-[11px] text-slate-300">{label}</span>
+      <span className="text-lg font-bold tabular-nums" style={{ color: active ? accent : undefined }}>
+        {value}
+      </span>
+    </div>
+  );
+  return href ? (
+    <Link href={href} className="block">
+      {inner}
+    </Link>
+  ) : (
+    inner
   );
 }
 

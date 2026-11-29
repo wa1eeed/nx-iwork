@@ -36,7 +36,14 @@ Engine / FinOps work **without** more top-level items.
 
 Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
 grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
-Finance · Configure). Target workspaces per directive §7 (Business Command
+Finance · Configure).
+
+**Business Command Center (`/command`)** — the executive cockpit. Improved (not
+rebuilt) with a real-data executive summary (`lib/command/state.ts` `ExecSummary`):
+pending approvals, pending hires (JobProposal), deliverables awaiting review
+(AgentOutput), open tasks, verified actions (ActivityEvent, 7d), and spend vs
+budget — each tile links to its workspace. Beneath it, the existing live workforce
+radar + Maestro console. All values are real operational data (no vanity metrics). Target workspaces per directive §7 (Business Command
 Center · Interactive Virtual Office · Workforce Management · Interactive Org
 Structure · Operations & Goals · Communications/Inbox · Knowledge & Capabilities ·
 Business Deliverables · Business Modules · Performance & FinOps) are being mapped
