@@ -61,6 +61,16 @@ platform. Branch only — `main` untouched, not deployed.
   delete, search — with scope/source/classification/version badges and an indexing
   banner. Verified live: an Approve promoted an agent-proposed item to
   OWNER_APPROVED.
+- **Agent Memory taxonomy + lifecycle + learning from work** (`lib/agent/memory.ts`):
+  one extensible `AgentMemory` store typed via `metadata` — kind (EPISODIC /
+  SEMANTIC / PROCEDURAL / RESEARCH / FACT), source, verified, provenance; dedup on
+  create, expiry excluded from recall, recall labels kinds and cites research
+  sources. A finished task distils an EPISODIC memory (`rememberWork`); a research
+  report distils a RESEARCH memory with sources (`rememberResearch`) — learning
+  writes memory only, never permissions/policies/budget. Agent profile Memory tab
+  shows kind/verified badges. Verified live (Sara M.): recalled a contact-preference
+  memory (B), answered the updated return policy from the new version after a
+  supersede (C), and recalled prior research with its source as old-not-new (F).
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

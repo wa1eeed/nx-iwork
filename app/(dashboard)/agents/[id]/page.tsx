@@ -105,7 +105,7 @@ export default async function AgentProfilePage({
       where: { agentId: id, companyId },
       orderBy: [{ importance: 'desc' }, { createdAt: 'desc' }],
       take: 50,
-      select: { id: true, summary: true, importance: true, category: true, createdAt: true },
+      select: { id: true, summary: true, importance: true, category: true, createdAt: true, metadata: true },
     }),
     db.approval.findMany({
       where: { agentId: id, companyId, status: 'PENDING' },
@@ -447,6 +447,22 @@ export default async function AgentProfilePage({
                 {memories.map((m) => (
                   <li key={m.id} className="rounded-lg border p-3">
                     <div className="mb-1 flex items-center gap-2">
+                      {(() => {
+                        const meta = (m.metadata ?? {}) as { kind?: string; verified?: boolean };
+                        const kindLabel: Record<string, string> = {
+                          RESEARCH: locale === 'en' ? 'Research' : 'بحث',
+                          EPISODIC: locale === 'en' ? 'Experience' : 'سابقة عمل',
+                          PROCEDURAL: locale === 'en' ? 'Procedure' : 'إجراء',
+                          SEMANTIC: locale === 'en' ? 'Fact' : 'معرفة',
+                          FACT: locale === 'en' ? 'Fact' : 'حقيقة',
+                        };
+                        const label = meta.kind ? kindLabel[meta.kind] ?? meta.kind : null;
+                        return label ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {label}{meta.verified === false ? (locale === 'en' ? ' · unverified' : ' · غير مؤكّد') : ''}
+                          </span>
+                        ) : null;
+                      })()}
                       {m.category && (
                         <span className="dept-tint-bg dept-accent-text rounded-full px-2 py-0.5 text-[10px]">
                           {m.category}

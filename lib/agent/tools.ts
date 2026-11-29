@@ -12,7 +12,7 @@ import { db } from '@/lib/db';
 import type { AiTool } from '@/lib/ai';
 import { nextRef } from '@/lib/refs';
 import { createBooking, BookingError, generateDaySlots, checkSlotAvailable, promoteFromWaitlist } from '@/lib/booking/engine';
-import { saveMemory } from './memory';
+import { saveMemory, rememberResearch } from './memory';
 import { retrieveKnowledge } from '@/lib/knowledge/retrieval';
 import { createKnowledge } from '@/lib/knowledge/ingest';
 import { dispatchEvent } from './events';
@@ -2319,6 +2319,16 @@ export async function executeTool(
         await db.timelineEvent
           .create({ data: { companyId: ctx.companyId, agentId: ctx.agentId, type: 'OUTPUT_DELIVERED', title: 'تسليم تقرير بحث', description: args.title.slice(0, 140) } })
           .catch(() => {});
+        // Research memory: remember this report (with its sources) so future turns
+        // recall "already researched X" and cite, instead of redoing it.
+        await rememberResearch({
+          agentId: ctx.agentId,
+          companyId: ctx.companyId,
+          title: args.title,
+          summary: args.summary,
+          outputId: output.id,
+          sources,
+        });
         return ok({ outputId: output.id, title: output.title, sources: sources.length, message: `حُفِظ تقرير «${output.title}» بـ${sources.length} مصدراً في مساحة التقارير.` });
       }
 

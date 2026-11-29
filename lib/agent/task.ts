@@ -13,7 +13,7 @@ import { checkAgentBudget, chargeAgentTokens } from '@/lib/billing/agent-tokens'
 import { buildSystemPrompt, resolveGuardrails } from './prompt';
 import { loadAgentWithContext, runToolLoop, agentModelId, skillPromptBlock, skillToolIds } from './core';
 import { getMcpToolsForCompany } from '@/lib/mcp/registry';
-import { recallMemoryBlock } from './memory';
+import { recallMemoryBlock, rememberWork } from './memory';
 import { getToolsForAgent } from './tools';
 import { requirePaidBilling } from '@/lib/billing/paid-guard';
 import type { MeterConfig } from '@/lib/billing/metered-complete';
@@ -195,6 +195,18 @@ export async function runAgentTask(
     const remaining = await chargeTokens(companyId, tokensUsed);
     await chargeAgentTokens(agent.id, tokensUsed);
     console.log(`[token-guard] task | tenant=${companyId} | agent=${agent.id} | used=${tokensUsed} | remaining=${remaining ?? 'BYOK'}`);
+
+    // Learning from work: distil an EPISODIC memory of this finished task so the
+    // agent recalls the experience next time (model conclusion → unverified; this
+    // only writes a memory row, never changes permissions/policies/budget).
+    await rememberWork({
+      agentId: agent.id,
+      companyId,
+      title: task.title,
+      outcome: reply,
+      taskId,
+      importance: 5,
+    });
 
     return { ok: true, result: reply, tokensUsed };
   } catch (err) {

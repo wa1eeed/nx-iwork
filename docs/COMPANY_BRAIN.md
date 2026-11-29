@@ -88,6 +88,20 @@ governance rule), `supersedeKnowledge` (new version supersedes old; both kept �
 facts are never blindly overwritten), `setKnowledgeVerification`,
 `archiveKnowledge`, `deleteKnowledge`.
 
+## Agent Memory — the "what it remembers" axis (`lib/agent/memory.ts`)
+
+One extensible store (`AgentMemory`) with a typed taxonomy in `metadata` (no
+per-kind table): `kind` (EPISODIC/SEMANTIC/PROCEDURAL/RESEARCH/FACT), `source`,
+`verified` (model conclusions stay `false`), `provenance` ({taskId, outputId,
+sources, …}). Lifecycle: **dedup** on create (identical summary is not re-stored),
+**expiry** (`expiresAt` rows are never recalled), importance/relevance ranking,
+and owner review on the agent profile. Recall labels each memory by kind and
+attaches research sources, so the agent cites prior research instead of repeating
+it. **Learning from work** writes memory only — never permissions/policies/budget:
+`rememberWork` (finished task → EPISODIC, unverified) and `rememberResearch`
+(research report → RESEARCH, with sources). Memories surface on the agent
+profile's Memory tab with kind/verified badges.
+
 ## Acceptance evidence (RTM REQ-KB-*)
 
 - **A — Company knowledge:** Sara M. (Claude Sonnet 5.5) answered the return policy
@@ -97,7 +111,13 @@ facts are never blindly overwritten), `setKnowledgeVerification`,
   CONFIDENTIAL. ✔ (retrieval eval).
 - **E — Efficiency:** a broad query with `limit=2` returns a bounded, relevant
   top-k — not the whole base. ✔ (retrieval eval).
-- B (memory recall), C (versioning/freshness), F (research memory) — next slices.
+- **B — Agent memory:** Sara M. recalled a seeded contact-preference memory in a
+  new turn without being re-told. ✔ live.
+- **C — Knowledge update:** after a supersede (14→30-day return policy), Sara M.
+  answered 30 days, self-corrected the old 14, and dropped exclusions that lived
+  only in the superseded v1. ✔ live.
+- **F — Research memory:** Sara M. recalled a prior research report + its source and
+  flagged it as old rather than presenting it as new. ✔ live.
 
 ## Management UI — `/knowledge` (Company Brain card)
 
@@ -113,9 +133,8 @@ Verified live: the review → Approve loop promoted an `AGENT_INFERENCE` item to
 
 ## Deferred / next
 
-- AgentMemory lifecycle surfacing (kind/source/verified via `metadata`), learning
-  from work, research memory (B, C, F).
-- Agent profile knowledge-access + memory panels.
+- HR integration: scope a new hire's knowledge/memory access on onboarding.
+- Agent profile knowledge-access panel (memory panel done).
 - Super-Admin embedding-provider registry, usage metering of embeddings, limits.
 - Provider-agnostic embeddings (today Vertex-only) — tracked as a follow-up so the
   Brain is not irreplaceably bound to one provider.
