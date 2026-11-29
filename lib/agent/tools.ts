@@ -45,7 +45,7 @@ const OBJECT_TOOLS = new Set(['list_object_types', 'query_records', 'create_reco
 // "all module tools" base and never reachable on the public widget. An agent
 // receives one ONLY if its stored allow-list names it explicitly (the conductor
 // does; the owner may also grant them to another internal agent from the matrix).
-const PRIVILEGED_TOOLS = new Set(['create_agent', 'configure_agent', 'list_agents']);
+const PRIVILEGED_TOOLS = new Set(['create_agent', 'configure_agent', 'list_agents', 'propose_hire']);
 
 // Dynamic tools: only hand the model the tools for the modules this company has
 // enabled (cheaper context + the agent never offers what the business can't do).
@@ -543,6 +543,39 @@ export const AGENT_TOOLS: AiTool[] = [
       required: ['agent'],
     },
   },
+  {
+    name: 'propose_hire',
+    description:
+      'اقترح تعييناً جديداً عبر «عرض وظيفي» (Job Proposal) يراجعه صاحب العمل ويعتمده قبل الإنشاء — استخدم هذه الأداة بدل create_agent عند طلب موظف جديد، لأن الموظف لا يُنشأ إلا بعد اعتماد المالك. ' +
+      'املأ المواصفات كاملةً من فهمك لحاجة العمل: الاسم (name)، الدور/المنصب (role)، القسم (department)، المدير المباشر (manager اختياري)، الوصف الوظيفي (jobDescription)، ' +
+      'المسؤوليات (responsibilities)، المهارات (skills)، الأدوات/الصلاحيات (tools — نفس معرّفات create_agent)، التكاملات (integrations)، هل يخاطب العملاء (customerFacing)، ' +
+      'مستوى الاستقلالية (autonomy)، مستوى النموذج (model: fast/smart)، ميزانية التوكنات الشهرية (budgetTokens)، ومؤشرات الأداء (kpis كقائمة {metric, target}). ' +
+      'يظهر العرض في صفحة «التوظيف» ليعتمده المالك، وعندها يُنشأ الموظف فعلياً ويُضاف للهيكل.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'اسم الموظف المقترح (مثل: فهد)' },
+        role: { type: 'string', description: 'الدور/المنصب (مثل: مندوب مبيعات عقارات)' },
+        department: { type: 'string', description: 'القسم الذي يتبع له' },
+        manager: { type: 'string', description: 'اسم المدير المباشر المقترح (اختياري؛ الافتراضي: المالك)' },
+        jobDescription: { type: 'string', description: 'الوصف الوظيفي/الدستور: المهمة والحدود' },
+        responsibilities: { type: 'array', items: { type: 'string' }, description: 'المسؤوليات الرئيسية' },
+        skills: { type: 'array', items: { type: 'string' }, description: 'المهارات المطلوبة' },
+        tools: { type: 'array', items: { type: 'string' }, description: 'معرّفات الأدوات/الصلاحيات الممنوحة (انظر create_agent)' },
+        integrations: { type: 'array', items: { type: 'string' }, description: 'التكاملات المقترحة (مثل: WhatsApp، بريد)' },
+        customerFacing: { type: 'boolean', description: 'true إن كان يخاطب العملاء، false إن كان داخلياً' },
+        autonomy: { type: 'string', enum: ['SUGGEST', 'ASK', 'AUTOPILOT'], description: 'مستوى الاستقلالية المقترح' },
+        model: { type: 'string', enum: ['fast', 'smart'], description: 'مستوى الذكاء المقترح' },
+        budgetTokens: { type: 'number', description: 'ميزانية التوكنات الشهرية المقترحة' },
+        kpis: {
+          type: 'array',
+          items: { type: 'object', properties: { metric: { type: 'string' }, target: { type: 'string' } } },
+          description: 'مؤشرات الأداء المقترحة: قائمة من {metric, target}',
+        },
+      },
+      required: ['name', 'role', 'department', 'jobDescription'],
+    },
+  },
 ];
 
 // Capability ids an owner/conductor may grant to a NEW or existing agent. Derived
@@ -745,6 +778,22 @@ const configureAgentArgs = z.object({
   paused: z.coerce.boolean().optional(),
 });
 const listAgentsArgs = z.object({ includeArchived: z.coerce.boolean().optional() });
+const proposeHireArgs = z.object({
+  name: z.string().trim().min(1).max(60),
+  role: z.string().trim().min(1).max(80),
+  department: z.string().trim().min(1).max(80),
+  manager: z.string().trim().max(80).optional(),
+  jobDescription: z.string().trim().min(1).max(4000),
+  responsibilities: z.array(z.string().trim().max(200)).max(20).optional(),
+  skills: z.array(z.string().trim().max(80)).max(30).optional(),
+  tools: z.array(z.string().trim()).max(40).optional(),
+  integrations: z.array(z.string().trim().max(80)).max(20).optional(),
+  customerFacing: z.coerce.boolean().optional(),
+  autonomy: z.enum(['SUGGEST', 'ASK', 'AUTOPILOT']).optional(),
+  model: z.enum(['fast', 'smart']).optional(),
+  budgetTokens: z.coerce.number().int().positive().max(100_000_000).optional(),
+  kpis: z.array(z.object({ metric: z.string().trim().max(120), target: z.string().trim().max(80) })).max(10).optional(),
+});
 
 // Resolve a department by (fuzzy) name for a new hire, creating it if missing;
 // with no name, reuse the oldest department or create a generic one. Every agent
@@ -2059,6 +2108,49 @@ export async function executeTool(
             capabilities: a.permissions.length ? a.permissions : ['(all)'],
             tasksCompleted: a.tasksCompleted,
           })),
+        });
+      }
+
+      case 'propose_hire': {
+        const args = proposeHireArgs.parse(rawArgs);
+        const tools = sanitizePermissions(args.tools);
+        const proposal = await db.jobProposal.create({
+          data: {
+            companyId: ctx.companyId,
+            proposedByAgentId: ctx.agentId,
+            name: args.name,
+            role: args.role,
+            departmentName: args.department,
+            managerName: args.manager ?? null,
+            jobDescription: args.jobDescription,
+            responsibilities: args.responsibilities ?? [],
+            skills: args.skills ?? [],
+            tools,
+            integrations: args.integrations ?? [],
+            customerFacing: args.customerFacing ?? false,
+            autonomy: args.autonomy ?? 'ASK',
+            model: args.model === 'smart' ? 'SONNET' : args.model === 'fast' ? 'HAIKU' : 'SONNET',
+            budgetTokens: args.budgetTokens ?? null,
+            kpis: args.kpis ? (args.kpis as Prisma.InputJsonValue) : undefined,
+            status: 'DRAFT',
+          },
+          select: { id: true },
+        });
+        await db.timelineEvent.create({
+          data: {
+            companyId: ctx.companyId,
+            agentId: ctx.agentId,
+            type: 'AGENT_MESSAGE',
+            title: 'عرض وظيفي جديد بانتظار الاعتماد',
+            description: `${args.name} — ${args.role}`,
+          },
+        });
+        return ok({
+          proposalId: proposal.id,
+          name: args.name,
+          role: args.role,
+          status: 'DRAFT',
+          message: `جهّزت عرضاً وظيفياً لـ${args.name} (${args.role}) بانتظار اعتمادك. راجعه واعتمده من صفحة «التوظيف» ليُنشأ الموظف فعلياً ويُضاف للفريق.`,
         });
       }
 

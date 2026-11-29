@@ -2492,3 +2492,39 @@ model BudgetAccount {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
+
+// A dynamic-recruitment Job Proposal drafted by the HR agent (the Maestro) from a
+// conversation with the owner. It is NOT a hire — it is a reviewable spec the
+// owner approves or rejects. On approval the real employee is created through the
+// existing hire gateway (hrAgent.onboardAndDeployAgent) and createdAgentId links
+// to it. This is the §5 approval gate that turns "create immediately" into
+// "propose → owner approves → hire".
+model JobProposal {
+  id               String        @id @default(cuid())
+  companyId        String
+  proposedByAgentId String?      // the HR agent (conductor) that drafted it
+  // Role specification
+  name             String
+  role             String
+  departmentName   String
+  managerName      String?       // suggested direct manager (resolved to an agent on hire)
+  jobDescription   String        @db.Text
+  responsibilities String[]
+  skills           String[]
+  tools            String[]      // granted capability / tool ids
+  integrations     String[]
+  autonomy         AutonomyLevel @default(ASK)
+  model            ClaudeModel   @default(SONNET)
+  budgetTokens     Int?
+  kpis             Json?         // [{ metric, target }]
+  customerFacing   Boolean       @default(false)
+  // Lifecycle
+  status           String        @default("DRAFT") // DRAFT | APPROVED | REJECTED | HIRED
+  createdAgentId   String?       // set when hired
+  decidedByUserId  String?
+  decidedAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([companyId, status])
+}

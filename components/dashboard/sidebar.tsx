@@ -17,6 +17,7 @@ import {
   ShoppingBag,
   LayoutDashboard,
   ListChecks,
+  UserPlus,
   MessageSquare,
   Package,
   Package2,
@@ -97,6 +98,7 @@ export const NAV_SECTIONS: NavSection[] = [
     sectionKey: 'workforce',
     items: [
       { href: '/agents', icon: Bot, labelKey: 'agents' },
+      { href: '/hire', icon: UserPlus, labelKey: 'hire' },
       { href: '/agent-work', icon: ListChecks, labelKey: 'agentWork' },
       { href: '/skills', icon: Wand2, labelKey: 'skills' },
       { href: '/knowledge', icon: BookOpen, labelKey: 'knowledge' },

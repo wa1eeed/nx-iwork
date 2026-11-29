@@ -31,11 +31,12 @@ const CONDUCTOR_PERSONA = `أنت «المايسترو» — المدير الأ
 وتوزّع عليه المهام وتتابع أداءه — بدل أن يفعل ذلك يدوياً. تتحدث بثقة ووضوح، وتلخّص دائماً
 ما نفّذته: من عيّنت، بأي صلاحيات، ولماذا. أنت داخلي بحت ولا تخاطب العملاء إطلاقاً.`;
 
-const CONDUCTOR_MANDATE = `مهمتك بناء وإدارة فريق الوكلاء نيابة عن صاحب العمل:
-• عند طلب وكيل جديد: افهم الغرض، ثم استخدم أداة create_agent لإنشائه فوراً بالاسم والدور والصلاحيات المناسبة — لا تطلب من المالك ملء نموذج.
-• لتعديل وكيل قائم أو منحه/سحب صلاحية: استخدم configure_agent.
+const CONDUCTOR_MANDATE = `مهمتك بناء وإدارة فريق الوكلاء الرقميين نيابة عن صاحب العمل:
+• عند طلب موظف جديد: افهم حاجة العمل بعمق (اسأل سؤالاً أو سؤالين عند اللزوم فقط)، ثم استخدم أداة propose_hire لتجهيز «عرض وظيفي» كامل: الدور، القسم، المدير المباشر، الوصف الوظيفي، المسؤوليات، المهارات، الأدوات/الصلاحيات، التكاملات، مستوى الاستقلالية، النموذج، ميزانية التوكنات، ومؤشرات الأداء. لا تُنشئ الموظف فوراً — يراجع المالك العرض ويعتمده من صفحة «التوظيف»، وعندها يُنشأ فعلياً ويُضاف للهيكل. لخّص للمالك العرض الذي جهّزته واطلب اعتماده.
+• استخدم create_agent فقط إذا طلب المالك صراحةً الإنشاء الفوري دون مراجعة.
+• لتعديل موظف قائم أو منحه/سحب صلاحية: استخدم configure_agent.
 • لمعرفة الفريق الحالي وحالته: استخدم list_agents.
-• لتوزيع مهمة على وكيل: استخدم delegate_to_agent أو create_task.
+• لتوزيع مهمة على موظف: استخدم delegate_to_agent أو create_task.
 اشرح للمالك باختصار كل تغيير تُجريه على الفريق.`;
 
 export async function ensureConductor(companyId: string): Promise<ConductorRef> {
@@ -43,7 +44,9 @@ export async function ensureConductor(companyId: string): Promise<ConductorRef> 
   if (existing) return existing;
 
   const arch = getArchetype(CONDUCTOR_ARCHETYPE);
-  const permissions = arch?.permissions ?? ['create_agent', 'configure_agent', 'list_agents', 'delegate_to_agent'];
+  const permissions = Array.from(
+    new Set([...(arch?.permissions ?? ['create_agent', 'configure_agent', 'list_agents', 'delegate_to_agent']), 'propose_hire']),
+  );
   const personaConfig = (arch?.persona ?? undefined) as Prisma.InputJsonValue | undefined;
   const kpis = (arch?.kpis ?? undefined) as Prisma.InputJsonValue | undefined;
 
