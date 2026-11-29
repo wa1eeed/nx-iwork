@@ -64,6 +64,9 @@ const TOOL_META: Record<string, ToolMeta> = {
   create_output: { sideEffect: "write" },
   save_memory: { sideEffect: "write" },
   delegate_to_agent: { sideEffect: "write" },
+  // Drafting a Job Proposal is NOT sensitive — it has no real side effect; the
+  // owner's explicit approval on /hire is the actual gate before any hire.
+  propose_hire: { sideEffect: "write" },
   // sensitive / privileged (approval-gated when the guardrail is enabled)
   set_booking_staff: { sideEffect: "write", sensitive: true },
   create_agent: { sideEffect: "write", sensitive: true },
