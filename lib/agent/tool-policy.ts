@@ -49,6 +49,10 @@ const TOOL_META: Record<string, ToolMeta> = {
   list_outputs: { sideEffect: "read" },
   list_object_types: { sideEffect: "read" },
   query_records: { sideEffect: "read" },
+  // Governed web research — read-only to tenant data; SSRF + egress limits live
+  // in the implementation (web-research.ts), and fetched content is untrusted.
+  web_search: { sideEffect: "read" },
+  web_fetch: { sideEffect: "read" },
   list_agents: { sideEffect: "read" },
   request_approval: { sideEffect: "none" },
   // writes
