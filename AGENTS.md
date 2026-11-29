@@ -96,6 +96,11 @@ agent runtime)** — never by hiding a button or a page.
   point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
   knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
   content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
+- **Entitlements / Tenant isolation** — `lib/entitlements/engine.ts`
+  (`requireSeat`/`requireFeature`, plan → server-enforced limits; enforced in
+  `onboardAndDeployAgent`) + RLS policies (`withTenant` / `lib/db-tenant.ts`).
+  Commercial entitlements ≠ engineering module flags. RLS enforces under a
+  non-superuser DB role. See `docs/ENTITLEMENTS_AND_RLS.md`.
 - **Multi-agent collaboration** — `lib/agent/collaboration.ts`: `checkDelegation`
   (circular + depth guard on `delegate_to_agent`, via the task's delegation
   lineage) + `escalateToManager` (→ supervisor task or owner approval). Don't add a

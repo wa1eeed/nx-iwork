@@ -135,6 +135,19 @@ platform. Branch only — `main` untouched, not deployed.
   as an approval, always tied to its current task. Escalations surface through the
   existing approvals/tasks/timeline (no duplicate inbox). Verified via real-code
   eval (cycle + depth refused; escalation routed to manager-task and owner-approval).
+- **Entitlement Engine + tenant-isolation RLS** (`lib/entitlements/engine.ts`,
+  `docs/ENTITLEMENTS_AND_RLS.md`): the company's plan → numeric limits + feature
+  entitlements, **enforced server-side** — `onboardAndDeployAgent` now calls
+  `requireSeat('agents')`, so a hire over the plan's `maxAgents` is rejected before
+  anything is created (the recruitment action + Maestro `create_agent` surface an
+  "upgrade your plan" message). Commercial entitlements are kept separate from the
+  engineering module flags (§27). Tenant-isolation **RLS** is extended with the
+  proven permissive-when-unset policy to the tables added since (KnowledgeItem,
+  Goal, Webhook, AgentOutput, JobProposal, UsageEvent, ActivityEvent, Wallet,
+  WalletTransaction), enforced via `withTenant`. Verified: FREE(1-agent) plan with
+  9 agents → `requireSeat` threw (Acceptance G); a non-superuser role with the wrong
+  tenant pinned saw **0** KnowledgeItem rows (Acceptance J). (Caveat: superusers
+  bypass RLS — the deployed app must run under a restricted DB role; tracked.)
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

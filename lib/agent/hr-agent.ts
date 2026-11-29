@@ -23,6 +23,7 @@ import { cognitiveOnboard } from '@/lib/agent/cognitive-onboarding';
 import { getTemplate, type IfThenScenario } from '@/lib/agent/templates';
 import { getArchetype, archetypeForTemplate } from '@/lib/agent/archetypes';
 import { derivePersonaSummary } from '@/lib/agent/persona';
+import { requireSeat } from '@/lib/entitlements/engine';
 import { agentTokenCap } from '@/lib/plans';
 
 export interface DeployScenario {
@@ -238,6 +239,11 @@ export class HRAgentService {
    * HRConflictError / HRValidationError so callers can surface the reason.
    */
   async onboardAndDeployAgent(companyId: string, payload: DeployPayload): Promise<string> {
+    // Entitlement Engine (Master Vision §27): the server rejects a hire that would
+    // exceed the plan's agent-seat limit — BEFORE creating anything. Throws
+    // EntitlementError, which callers map to an "upgrade your plan" message.
+    await requireSeat(companyId, 'agents');
+
     const resolved = await this.resolvePayload(companyId, payload);
 
     // Every new hire can use the Company Brain from day one: grant the knowledge

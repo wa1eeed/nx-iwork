@@ -16,6 +16,7 @@ import { saveMemory, rememberResearch } from './memory';
 import { retrieveKnowledge } from '@/lib/knowledge/retrieval';
 import { createKnowledge } from '@/lib/knowledge/ingest';
 import { checkDelegation, getDelegationChain, escalateToManager } from './collaboration';
+import { EntitlementError } from '@/lib/entitlements/engine';
 import { dispatchEvent } from './events';
 import { getArchetype } from './archetypes';
 import { sendBookingConfirmation } from '@/lib/notifications/booking-emails';
@@ -2537,6 +2538,9 @@ export async function executeTool(
   } catch (err) {
     if (err instanceof z.ZodError) {
       return fail(`مدخلات غير صحيحة: ${err.issues.map((i) => i.message).join('; ')}`);
+    }
+    if (err instanceof EntitlementError && err.kind === 'seat_limit') {
+      return fail(`بلغت الشركة حدّ الباقة من الموظفين (${err.detail.current}/${err.detail.limit}). يلزم ترقية الباقة لإضافة موظف جديد.`);
     }
     console.error('Tool execution error', { name, ctx, err });
     return fail('تعذّر تنفيذ الأداة.');

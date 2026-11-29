@@ -12,6 +12,7 @@ import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
 import { hrAgent } from '@/lib/agent/hr-agent';
+import { EntitlementError } from '@/lib/entitlements/engine';
 import { resolveRunnableModelId } from '@/lib/ai';
 
 type Result = { ok: true; agentId?: string } | { ok: false; error: string };
@@ -130,6 +131,9 @@ export async function approveProposal(id: string): Promise<Result> {
       force: true, // the owner explicitly approved — don't block on overlap
     });
   } catch (err) {
+    if (err instanceof EntitlementError && err.kind === 'seat_limit') {
+      return { ok: false, error: `بلغت شركتك حدّ باقتك من الموظفين (${err.detail.current}/${err.detail.limit}). رقِّ باقتك لإضافة المزيد.` };
+    }
     console.error('approveProposal hire failed', { id, err });
     return { ok: false, error: err instanceof Error ? err.message.slice(0, 160) : 'hire_failed' };
   }
