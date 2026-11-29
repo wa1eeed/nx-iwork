@@ -13,6 +13,8 @@ import type { AiTool } from '@/lib/ai';
 import { nextRef } from '@/lib/refs';
 import { createBooking, BookingError, generateDaySlots, checkSlotAvailable, promoteFromWaitlist } from '@/lib/booking/engine';
 import { saveMemory } from './memory';
+import { retrieveKnowledge } from '@/lib/knowledge/retrieval';
+import { createKnowledge } from '@/lib/knowledge/ingest';
 import { dispatchEvent } from './events';
 import { getArchetype } from './archetypes';
 import { sendBookingConfirmation } from '@/lib/notifications/booking-emails';
@@ -360,6 +362,33 @@ export const AGENT_TOOLS: AiTool[] = [
     },
   },
   {
+    name: 'search_knowledge',
+    description:
+      'ابحث في «دماغ الشركة» — المعرفة المؤسسية المعتمدة (سياسات، منتجات، أسعار، استراتيجية، قرارات سابقة، إرشادات داخلية). استخدمها للإجابة عن أسئلة تتعلق بمعرفة المنشأة قبل التخمين، واستند إلى المصدر. تُرجع عناصر ضمن نطاق صلاحيتك فقط.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'سؤالك أو موضوع البحث في المعرفة المؤسسية' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'propose_knowledge',
+    description:
+      'اقترح إضافة معرفة جديدة إلى «دماغ الشركة» (حقيقة أو خلاصة أو إجراء تعلّمته من عملك). تُحفظ كـ«غير موثّقة» بانتظار اعتماد المالك — لا تصبح حقيقة مؤسسية معتمدة تلقائياً. لا تستخدمها لتغيير صلاحياتك أو سياساتك.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'عنوان موجز للمعرفة' },
+        content: { type: 'string', description: 'المحتوى بصياغة واضحة قابلة للاسترجاع' },
+        category: { type: 'string', description: 'تصنيف اختياري (سياسة، منتج، سوق، إجراء...)' },
+        sourceRef: { type: 'string', description: 'مرجع المصدر إن وُجد (رابط، معرّف تقرير)' },
+      },
+      required: ['title', 'content'],
+    },
+  },
+  {
     name: 'request_approval',
     description:
       'اطلب موافقة صاحب العمل قبل تنفيذ قرار حسّاس (خصم يتجاوز السياسة، صرف مبلغ، رسالة تسويقية جماعية، أي إجراء لا رجعة فيه). لا تنفّذ القرار الحسّاس دون موافقة — استخدم هذه الأداة ثم توقّف.',
@@ -504,7 +533,7 @@ export const AGENT_TOOLS: AiTool[] = [
       'امنحه صلاحياته عبر permissions كقائمة من معرّفات الأدوات الصحيحة فقط: ' +
       'find_customer, list_customers, create_lead, update_lead, create_order, search_catalog, ' +
       'check_availability, list_open_slots, list_bookings, create_booking, update_booking, set_booking_staff, ' +
-      'search_faq, create_task, update_task_status, create_output, delegate_to_agent, request_approval, ' +
+      'search_faq, search_knowledge, propose_knowledge, create_task, update_task_status, create_output, delegate_to_agent, request_approval, ' +
       'query_records, create_record, update_record, save_memory, web_search, web_fetch, save_research_report, use_mcp. ' +
       'اترك permissions فارغة لاستخدام صلاحيات افتراضية مناسبة لنوعه. model: "fast" (سريع/اقتصادي، الافتراضي) أو "smart" (أقوى للتحليل). department اختياري (اسم القسم).',
     parameters: {
@@ -783,6 +812,17 @@ const saveMemoryArgs = z.object({
   summary: z.string().trim().min(1).max(2000),
   importance: z.coerce.number().int().min(1).max(10).optional(),
   category: z.enum(['customer', 'product', 'decision', 'learning', 'other']).optional(),
+});
+
+const searchKnowledgeArgs = z.object({
+  query: z.string().trim().min(1).max(400),
+});
+
+const proposeKnowledgeArgs = z.object({
+  title: z.string().trim().min(1).max(300),
+  content: z.string().trim().min(1).max(8000),
+  category: z.string().trim().max(60).optional(),
+  sourceRef: z.string().trim().max(500).optional(),
 });
 
 // Business Objects tool args. `values` is advertised to the model as a JSON
@@ -1878,6 +1918,57 @@ export async function executeTool(
           category: args.category,
         });
         return ok({ message: 'تم الحفظ في الذاكرة.' });
+      }
+
+      case 'search_knowledge': {
+        const args = searchKnowledgeArgs.parse(rawArgs);
+        // Scope to the agent's own department (isolation enforced in retrieval).
+        const self = await db.agent.findFirst({
+          where: { id: ctx.agentId, companyId: ctx.companyId },
+          select: { departmentId: true },
+        });
+        const hits = await retrieveKnowledge({
+          companyId: ctx.companyId,
+          departmentId: self?.departmentId ?? null,
+          agentId: ctx.agentId,
+          query: args.query,
+          audience: 'internal',
+          limit: 6,
+        });
+        return ok({
+          knowledge: hits.map((h) => ({
+            id: h.id,
+            title: h.title,
+            content: h.content,
+            source: h.source,
+            verification: h.verification,
+            sourceRef: h.sourceRef,
+          })),
+          count: hits.length,
+        });
+      }
+
+      case 'propose_knowledge': {
+        const args = proposeKnowledgeArgs.parse(rawArgs);
+        // Always stored UNVERIFIED (AGENT_INFERENCE) — never an approved fact
+        // until the owner reviews it. Scoped to the agent's department.
+        const self = await db.agent.findFirst({
+          where: { id: ctx.agentId, companyId: ctx.companyId },
+          select: { departmentId: true },
+        });
+        const { id } = await createKnowledge({
+          companyId: ctx.companyId,
+          title: args.title,
+          content: args.content,
+          category: args.category ?? null,
+          scope: self?.departmentId ? 'DEPARTMENT' : 'TENANT',
+          departmentId: self?.departmentId ?? null,
+          source: 'AGENT_INFERENCE',
+          sourceRef: args.sourceRef ?? null,
+          provenance: { byAgentId: ctx.agentId, proposedAt: new Date().toISOString() },
+          createdByAgentId: ctx.agentId,
+        });
+        return ok({ id, message: 'تم اقتراح المعرفة — بانتظار اعتماد المالك (غير موثّقة حالياً).' });
       }
 
       case 'request_approval': {

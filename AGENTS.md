@@ -90,6 +90,12 @@ agent runtime)** — never by hiding a button or a page.
   (`web_search` is not bound to a vendor in a system prompt), budget-reserved,
   metered, normalized results, fail-closed. Adapters: Brave + Tavily (Exa later).
 - **Billing/FinOps** — `lib/billing/*` + `lib/runtime/pricing.ts`.
+- **Company Brain / Knowledge + Context Engine** — `lib/knowledge/` (`KnowledgeItem`
+  store, `retrieval.ts` governed hybrid RAG with isolation in SQL, `context.ts` the
+  selective context assembler, `ingest.ts` the single ingestion/lifecycle choke
+  point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
+  knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
+  content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
 - **HR / recruitment** — `lib/agent/hr-agent.ts` (hire gateway
   `onboardAndDeployAgent`), `lib/agent/conductor.ts` (the Maestro),
   `lib/actions/recruitment.ts` + `JobProposal` (propose → owner approves → hire).

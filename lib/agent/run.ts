@@ -11,6 +11,7 @@ import { buildSystemPrompt, resolveGuardrails } from './prompt';
 import { loadAgentWithContext, runToolLoop, runToolLoopStream, agentModelId, skillPromptBlock, skillToolIds } from './core';
 import { getMcpToolsForCompany } from '@/lib/mcp/registry';
 import { recallMemoryBlock } from './memory';
+import { recallKnowledgeContext } from '@/lib/knowledge/context';
 import { getToolsForAgent } from './tools';
 import { requirePaidBilling } from '@/lib/billing/paid-guard';
 import type { MeterConfig } from '@/lib/billing/metered-complete';
@@ -66,7 +67,7 @@ export async function runAgentChat(
   // Everything else the turn needs is independent → run it in ONE parallel round
   // instead of ~5 serial round-trips to the remote DB + the memory embedding call.
   // That serial pre-flight was a big chunk of the "slow to reply" latency.
-  const [providerResult, budget, agentBudget, history, memoryBlock] = await Promise.all([
+  const [providerResult, budget, agentBudget, history, memoryBlock, knowledge] = await Promise.all([
     // A registry model pinned to this agent chooses its own vendor; otherwise the
     // company's default provider (managed Vertex / BYOK) runs the tier.
     getProviderForModel(companyId, agent.aiModel),
@@ -81,6 +82,15 @@ export async function runAgentChat(
     }),
     // Relevant long-term memories for this turn (empty when none/disabled).
     recallMemoryBlock(agentId, companyId, userMessage),
+    // Relevant Company Brain knowledge for this turn (scoped to the agent's
+    // department; empty when the company has no knowledge or nothing matches).
+    recallKnowledgeContext({
+      companyId,
+      departmentId: agent.departmentId,
+      agentId,
+      query: userMessage,
+      audience: 'internal',
+    }),
   ]);
   if (!providerResult.ok) return { ok: false, reason: providerResult.reason };
   if (!budget.ok) return { ok: false, reason: budget.reason };
@@ -122,6 +132,9 @@ export async function runAgentChat(
   // Inject relevant long-term memories for this turn (recalled in the batch above).
   if (memoryBlock) system += `\n\n${memoryBlock}`;
 
+  // Inject the relevant Company Brain knowledge (scoped, source-referenced).
+  if (knowledge.block) system += `\n\n${knowledge.block}`;
+
   // Inject the instructions from any skills attached to this agent.
   const skillBlock = skillPromptBlock(agent.skills);
   if (skillBlock) system += `\n\n${skillBlock}`;
@@ -134,7 +147,7 @@ export async function runAgentChat(
   // Module gates in getToolsForAgent still apply; empty perms already mean "all".
   let perms = agent.permissions;
   if (perms.length > 0) {
-    const internal = ['find_customer', 'list_customers', 'search_catalog', 'search_faq', 'create_task', 'update_task_status', 'save_memory', 'create_output', 'list_outputs', 'delegate_to_agent'];
+    const internal = ['find_customer', 'list_customers', 'search_catalog', 'search_faq', 'search_knowledge', 'propose_knowledge', 'create_task', 'update_task_status', 'save_memory', 'create_output', 'list_outputs', 'delegate_to_agent'];
     if (agent.company.hasBookings) {
       internal.push('list_bookings', 'list_open_slots', 'check_availability', 'create_booking', 'update_booking', 'set_booking_staff');
     }

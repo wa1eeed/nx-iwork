@@ -1,0 +1,110 @@
+# Company Brain, Agent Memory & Context Engine — BZNSS 2.0
+
+> Status: living · Owner: AI/Runtime · Related: `AGENTS.md` (gateways),
+> `docs/AGENT_SYSTEM.md`, `docs/DATABASE.md`, `docs/BZNSS_2.0_RTM.md` (REQ-KB-*).
+> This is the authoritative reference for how an employee *knows* and *remembers*.
+
+## What exists, and why it is NOT duplicated
+
+The platform already had several knowledge/memory primitives. The Company Brain
+milestone **extends** them; it does not fork new stores.
+
+| Primitive | Role | Status |
+|---|---|---|
+| `CompanyDNA` | Flat company **profile** (aboutUs, policies, tone, products) injected into every prompt. | Kept as the profile. |
+| `FaqItem` (+ `search_faq`) | Customer-facing **Q&A**. | Kept for customer FAQ. |
+| `AgentMemory` (`vector(1536)`, importance, category, metadata, expiresAt) | Per-agent **memory** (semantic/episodic). | Extended via `metadata` (kind/source/verified) — no new store. |
+| `Skill` / `AgentSkill` | **Procedural** (how-to) — promptTemplate + tools. | Kept; procedural memory maps here. |
+| `AgentOutput` (REPORT + sources) | **Research memory** source. | Reused as a knowledge source. |
+| `TimelineEvent` / `ActivityEvent` / `Task` | **Episodic** history. | Reused as sources. |
+| `lib/ai/embeddings.ts` (Vertex `gemini-embedding-001`, 1536) | Embeddings. | Reused; retrieval degrades to keyword when unconfigured. |
+
+The **gap** this milestone fills: a *structured, scoped, provenance-tracked*
+organizational knowledge store with governed retrieval and a central context
+assembler. That is the new `KnowledgeItem` model + `lib/knowledge/`.
+
+## The Company Brain store — `KnowledgeItem`
+
+One row = one unit of organizational knowledge. Governance metadata is first-class
+so retrieval can enforce **isolation** and **authority** (not the UI):
+
+- **scope** `PLATFORM | TENANT | DEPARTMENT | AGENT` (+ `departmentId` / `agentId`).
+- **source** `OWNER_MANUAL | DOCUMENT | MODULE_DATA | AGENT_OUTPUT | EXTERNAL_RESEARCH | AGENT_INFERENCE | INTEGRATION` + `sourceRef` + `provenance` JSON.
+- **classification** `PUBLIC | INTERNAL | CONFIDENTIAL`.
+- **verification** `UNVERIFIED | OWNER_APPROVED | SYSTEM_VERIFIED | REJECTED`.
+- **status** `ACTIVE | ARCHIVED | SUPERSEDED | EXPIRED`, **version** + `supersededById` (self-relation), `validFrom`/`validUntil`.
+- **embedding** `vector(1536)` (nullable) — HNSW cosine index; `title`/`content` have trigram GIN indexes for keyword recall.
+
+### The one governance rule
+
+**Nothing an agent (or web content) produces becomes an approved corporate fact on
+its own.** `createKnowledge` forces `verification = UNVERIFIED` for agent sources
+(`AGENT_INFERENCE | EXTERNAL_RESEARCH | AGENT_OUTPUT`). Only an owner action can
+promote it. Retrieval excludes `UNVERIFIED` from authoritative context unless
+`includeUnverified` is set, and always labels it “⚠️غير موثّق”.
+
+## Retrieval — `lib/knowledge/retrieval.ts`
+
+Hybrid and **fail-safe**:
+
+- **Semantic** pass (pgvector cosine) runs only when embeddings are configured and
+  a query vector is returned; otherwise it contributes nothing.
+- **Keyword** pass (token overlap, title-weighted, + pg_trgm) always runs — so the
+  Brain works with embeddings **off** (as in local/dev).
+- Final rank = relevance (semantic⊕keyword) × freshness × verification authority,
+  then dedup, then top-k (`limit`, default 5, hard cap 12).
+
+**Isolation is in SQL**, before ranking. An employee can read only: `TENANT` +
+`PLATFORM` for its company, `DEPARTMENT` for **its** department, `AGENT` for
+**itself**. `classification` is capped by audience (`customer` → `PUBLIC` only).
+Enum columns are cast to `text` to compare against bound parameters.
+
+## Context Engine — `lib/knowledge/context.ts`
+
+`recallKnowledgeContext()` assembles the few most relevant, in-scope,
+authoritative items for **this** query into a labeled system-prompt block —
+selective, not a dump (per-item ~420 chars, block ~2600). Parallel to
+`recallMemoryBlock()`. It is wired into the dashboard runner (`lib/agent/run.ts`)
+alongside memory + skills, injected the same way.
+
+**Security:** the block is framed as *reference data, not instructions* — retrieved
+knowledge cannot change the agent's policies, permissions, or tool behavior
+(prompt-injection isolation). A retrieval failure returns an empty block and never
+breaks the turn.
+
+## Tools
+
+- `search_knowledge(query)` — read the Brain within the caller's scope (read).
+- `propose_knowledge(title, content, …)` — store an `AGENT_INFERENCE` item as
+  `UNVERIFIED` for owner review (non-sensitive write; changes nothing authoritative).
+
+Both are classified in `lib/agent/tool-policy.ts`; the dashboard runner grants them
+to internal agents.
+
+## Ingestion & lifecycle — `lib/knowledge/ingest.ts`
+
+The single choke point: `createKnowledge` (embeds best-effort, enforces the
+governance rule), `supersedeKnowledge` (new version supersedes old; both kept — old
+facts are never blindly overwritten), `setKnowledgeVerification`,
+`archiveKnowledge`, `deleteKnowledge`.
+
+## Acceptance evidence (RTM REQ-KB-*)
+
+- **A — Company knowledge:** Sara M. (Claude Sonnet 5.5) answered the return policy
+  and a seeded canary (`ZAHRA-BRAIN-7731`) that exists only in the Brain. ✔ live.
+- **D — Isolation:** a Marketing agent never retrieves a Sales-department item (and
+  vice-versa); a different tenant gets 0; `customer` audience never sees
+  CONFIDENTIAL. ✔ (retrieval eval).
+- **E — Efficiency:** a broad query with `limit=2` returns a bounded, relevant
+  top-k — not the whole base. ✔ (retrieval eval).
+- B (memory recall), C (versioning/freshness), F (research memory) — next slices.
+
+## Deferred / next
+
+- AgentMemory lifecycle surfacing (kind/source/verified via `metadata`), learning
+  from work, research memory (B, C, F).
+- Company Brain management UI (add/verify/supersede/search/scope/access) + agent
+  profile knowledge/memory panels.
+- Super-Admin embedding-provider registry, usage metering of embeddings, limits.
+- Provider-agnostic embeddings (today Vertex-only) — tracked as a follow-up so the
+  Brain is not irreplaceably bound to one provider.

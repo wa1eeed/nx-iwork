@@ -171,6 +171,7 @@ model Company {
   orders              Order[]
   customers           Customer[]
   faqItems            FaqItem[]
+  knowledgeItems      KnowledgeItem[]
   eventTriggers       EventTrigger[]
   refCounters         RefCounter[]
   publicConversations PublicConversation[]
@@ -299,6 +300,9 @@ model Department {
 
   agents   Agent[]
   services Service[]
+
+  // Department-scoped Company Brain knowledge (shared within this unit)
+  knowledgeItems KnowledgeItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -465,6 +469,9 @@ model Agent {
   // Memory
   memories AgentMemory[]
 
+  // Agent-scoped Company Brain knowledge (private to this employee)
+  knowledgeItems KnowledgeItem[]
+
   // Schedules
   schedules AgentSchedule[]
 
@@ -593,6 +600,106 @@ model AgentMemory {
   @@index([agentId])
   @@index([companyId])
   @@index([category])
+}
+
+// ========================================
+// COMPANY BRAIN — structured organizational knowledge
+// ========================================
+//
+// The tenant's real knowledge store (distinct from CompanyDNA, which is the flat
+// company *profile*, and FaqItem, which is customer-facing Q&A). Each item carries
+// full governance metadata — scope, source/provenance, classification,
+// verification, version, validity — so retrieval can enforce isolation and
+// authority. Embedded (1536) for semantic recall; keyword recall (pg_trgm) works
+// without embeddings. Retrieval + the Context Engine live in lib/knowledge/.
+enum KnowledgeScope {
+  PLATFORM // platform-wide (super-admin authored) — rare
+  TENANT // whole company
+  DEPARTMENT // one business unit
+  AGENT // a single employee's private knowledge
+}
+
+enum KnowledgeSource {
+  OWNER_MANUAL // typed by the owner/manager
+  DOCUMENT // uploaded file / document
+  MODULE_DATA // snapshot derived from a business module
+  AGENT_OUTPUT // distilled from a delivered AgentOutput
+  EXTERNAL_RESEARCH // from web research (provenance = source URLs)
+  AGENT_INFERENCE // a conclusion an agent drew (starts UNVERIFIED)
+  INTEGRATION // from an authorized external integration
+}
+
+enum KnowledgeClassification {
+  PUBLIC // safe to expose on customer surfaces
+  INTERNAL // owner/staff/agents only (default)
+  CONFIDENTIAL // restricted; never customer-facing
+}
+
+enum KnowledgeVerification {
+  UNVERIFIED // proposed (e.g. by an agent) — NOT authoritative
+  OWNER_APPROVED // the owner confirmed this is a corporate fact
+  SYSTEM_VERIFIED // verified by a deterministic system check
+  REJECTED // reviewed and rejected — never retrieved
+}
+
+enum KnowledgeStatus {
+  ACTIVE
+  ARCHIVED
+  SUPERSEDED // replaced by a newer version (kept for provenance)
+  EXPIRED // past validUntil
+}
+
+model KnowledgeItem {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // Scope + the optional owning unit/agent for DEPARTMENT/AGENT scope.
+  scope        KnowledgeScope @default(TENANT)
+  departmentId String?
+  department   Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  agentId      String?
+  agent        Agent?         @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  title    String
+  content  String  @db.Text
+  category String?
+
+  // Where it came from + a pointer back to the origin (AgentOutput id, URL, doc).
+  source      KnowledgeSource @default(OWNER_MANUAL)
+  sourceRef   String?
+  provenance  Json? // { url, retrievedAt, byAgentId, docName, ... }
+
+  classification KnowledgeClassification @default(INTERNAL)
+  verification   KnowledgeVerification   @default(OWNER_APPROVED)
+  status         KnowledgeStatus         @default(ACTIVE)
+
+  // Versioning: a new version supersedes the old one (old kept for provenance).
+  version         Int     @default(1)
+  supersededById  String?
+  supersededBy    KnowledgeItem?  @relation("KnowledgeVersions", fields: [supersededById], references: [id], onDelete: SetNull)
+  priorVersions   KnowledgeItem[] @relation("KnowledgeVersions")
+
+  // Ownership / authorship.
+  createdByUserId  String?
+  createdByAgentId String?
+
+  // Validity window.
+  validFrom  DateTime  @default(now())
+  validUntil DateTime?
+
+  embedding Unsupported("vector(1536)")?
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  lastAccessedAt DateTime?
+
+  @@index([companyId])
+  @@index([companyId, scope])
+  @@index([companyId, verification, status])
+  @@index([departmentId])
+  @@index([agentId])
+  @@index([status])
 }
 
 // ========================================

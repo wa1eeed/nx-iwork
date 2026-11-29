@@ -68,6 +68,10 @@ const TOOL_META: Record<string, ToolMeta> = {
   create_output: { sideEffect: "write" },
   save_research_report: { sideEffect: "write" },
   save_memory: { sideEffect: "write" },
+  // Reading the Company Brain is a read; proposing knowledge is a non-sensitive
+  // write (stored UNVERIFIED, so it changes nothing authoritative until approved).
+  search_knowledge: { sideEffect: "read" },
+  propose_knowledge: { sideEffect: "write" },
   delegate_to_agent: { sideEffect: "write" },
   // Drafting a Job Proposal is NOT sensitive — it has no real side effect; the
   // owner's explicit approval on /hire is the actual gate before any hire.

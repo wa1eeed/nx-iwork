@@ -43,6 +43,18 @@ platform. Branch only — `main` untouched, not deployed.
   with `{url,title,retrievedAt}` provenance, shown in the Deliverables workspace.
 - **Engineering governance**: `AGENTS.md` + `CLAUDE.md` (Documentation-as-Code
   policy + Definition of Done).
+- **Company Brain + Context Engine** (`lib/knowledge/`, `docs/COMPANY_BRAIN.md`):
+  structured `KnowledgeItem` store (scope / source / provenance / classification /
+  verification / version / validity + `vector(1536)`), governed **hybrid retrieval**
+  (pgvector semantic ⊕ pg_trgm keyword — works with embeddings off) with **isolation
+  enforced in SQL** (tenant / department / agent scope + classification by audience),
+  and a **Context Engine** that injects a selective, source-referenced knowledge
+  block into the agent turn (framed as data-not-instructions). Tools
+  `search_knowledge` (scoped read) + `propose_knowledge` (stored UNVERIFIED — an
+  agent can never mint an approved corporate fact). Extends CompanyDNA / FaqItem /
+  AgentMemory without duplication. Verified live: Sara M. answered a seeded Company
+  Brain canary + return policy; cross-department / cross-tenant / customer-audience
+  isolation all return nothing.
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox
