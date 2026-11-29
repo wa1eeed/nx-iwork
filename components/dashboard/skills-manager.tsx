@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
-import { Plus, Pencil, Trash2, Loader2, ChevronLeft, Sparkles, Wrench, Users } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, ChevronLeft, Sparkles, Wrench, Users, ListOrdered, X, GripVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +15,10 @@ import { cn } from '@/lib/utils';
 import { TOOL_CATALOG, TOOL_GROUPS, TOOL_LABELS, type ToolGroup } from '@/lib/agent/tool-labels';
 import { createSkill, updateSkill, deleteSkill } from '@/lib/actions/skills';
 
+export interface SkillProc {
+  title: string;
+  detail?: string;
+}
 export interface SkillRow {
   id: string;
   name: string;
@@ -23,6 +27,10 @@ export interface SkillRow {
   instructions: string;
   tools: string[];
   agentIds: string[];
+  procedures: SkillProc[];
+  expectedOutput: string;
+  validationRules: string;
+  version: number;
 }
 
 type Agent = { id: string; name: string };
@@ -84,9 +92,13 @@ export function SkillsManager({ skills, agents }: { skills: SkillRow[]; agents: 
                   )}
                 </span>
               )}
-              <p className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground">
+              <p className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1"><Wrench className="size-3" />{t('toolsN', { count: s.tools.length })}</span>
                 <span className="inline-flex items-center gap-1"><Users className="size-3" />{t('agentsN', { count: s.agentIds.length })}</span>
+                {s.procedures.length > 0 && (
+                  <span className="inline-flex items-center gap-1"><ListOrdered className="size-3" />{s.procedures.length}</span>
+                )}
+                {s.version > 1 && <span className="tabular-nums" dir="ltr">v{s.version}</span>}
               </p>
             </div>
             <Pencil className="size-4 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
@@ -115,11 +127,20 @@ function SkillEditor({ initial, agents, onClose }: { initial: SkillRow | null; a
   const [deleting, startDelete] = useTransition();
   const errMsg = (code: string) => (KNOWN_ERR.has(code) ? t(`err.${code}`) : code);
 
+  const en = useLocale() === 'en';
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [instructions, setInstructions] = useState(initial?.instructions ?? '');
   const [tools, setTools] = useState<Set<string>>(new Set(initial?.tools ?? []));
   const [agentIds, setAgentIds] = useState<Set<string>>(new Set(initial?.agentIds ?? []));
+  const [procedures, setProcedures] = useState<SkillProc[]>(initial?.procedures ?? []);
+  const [expectedOutput, setExpectedOutput] = useState(initial?.expectedOutput ?? '');
+  const [validationRules, setValidationRules] = useState(initial?.validationRules ?? '');
+
+  const addStep = () => setProcedures((p) => [...p, { title: '', detail: '' }]);
+  const removeStep = (i: number) => setProcedures((p) => p.filter((_, idx) => idx !== i));
+  const setStep = (i: number, patch: Partial<SkillProc>) =>
+    setProcedures((p) => p.map((s, idx) => (idx === i ? { ...s, ...patch } : s)));
 
   const toggleTool = (id: string) =>
     setTools((prev) => {
@@ -142,7 +163,12 @@ function SkillEditor({ initial, agents, onClose }: { initial: SkillRow | null; a
       return;
     }
     startSave(async () => {
-      const input = { name: name.trim(), description, instructions, tools: Array.from(tools), agentIds: Array.from(agentIds) };
+      const input = {
+        name: name.trim(), description, instructions,
+        tools: Array.from(tools), agentIds: Array.from(agentIds),
+        procedures: procedures.filter((p) => p.title.trim()),
+        expectedOutput, validationRules,
+      };
       const res = initial ? await updateSkill(initial.id, input) : await createSkill(input);
       if (res.ok) {
         toast.success(initial ? t('updated') : t('created'));
@@ -186,6 +212,41 @@ function SkillEditor({ initial, agents, onClose }: { initial: SkillRow | null; a
             <Label>{t('instructions')}</Label>
             <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} placeholder={t('instructionsPlaceholder')} />
             <p className="text-xs text-muted-foreground">{t('instructionsHelp')}</p>
+          </div>
+
+          {/* Procedure — ordered steps the agent follows (Skills Engine) */}
+          <div className="space-y-2">
+            <Label>{en ? 'Procedure (ordered steps)' : 'الإجراء (خطوات مرتّبة)'}</Label>
+            <p className="text-xs text-muted-foreground">
+              {en ? 'The agent follows these in order when the skill applies — this is what makes a skill more than a prompt.' : 'يتبعها الموظف بالترتيب عند انطباق المهارة — هذا ما يجعلها أكثر من مجرّد تعليمات.'}
+            </p>
+            <div className="space-y-2">
+              {procedures.map((s, i) => (
+                <div key={i} className="flex items-start gap-2 rounded-xl border p-2">
+                  <span className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><GripVertical className="size-3.5" />{i + 1}</span>
+                  <div className="flex-1 space-y-1.5">
+                    <Input value={s.title} onChange={(e) => setStep(i, { title: e.target.value })} placeholder={en ? 'Step title' : 'عنوان الخطوة'} />
+                    <Input value={s.detail ?? ''} onChange={(e) => setStep(i, { detail: e.target.value })} placeholder={en ? 'Detail (optional)' : 'تفصيل (اختياري)'} className="text-sm" />
+                  </div>
+                  <button type="button" onClick={() => removeStep(i)} className="mt-1 rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><X className="size-4" /></button>
+                </div>
+              ))}
+              <Button type="button" variant="outline" size="sm" onClick={addStep} className="gap-1">
+                <Plus className="size-4" />{en ? 'Add step' : 'إضافة خطوة'}
+              </Button>
+            </div>
+          </div>
+
+          {/* Expected output + validation rules */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>{en ? 'Expected output' : 'المخرج المتوقّع'}</Label>
+              <Textarea value={expectedOutput} onChange={(e) => setExpectedOutput(e.target.value)} rows={3} placeholder={en ? 'What a correct result looks like (shape/format).' : 'كيف يبدو الناتج الصحيح (شكله/صيغته).'} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{en ? 'Validation rules' : 'قواعد التحقّق'}</Label>
+              <Textarea value={validationRules} onChange={(e) => setValidationRules(e.target.value)} rows={3} placeholder={en ? 'Checks the agent must satisfy before finishing.' : 'ما يجب أن يتحقّق منه الموظف قبل الإنهاء.'} />
+            </div>
           </div>
 
           {/* Tool grant picker (grouped) */}

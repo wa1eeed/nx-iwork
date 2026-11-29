@@ -733,6 +733,16 @@ model Skill {
   // Tool ids this skill grants the agent (built-in ids or mcp__… names).
   tools String[] @default([])
 
+  // Skills Engine (Master Vision §13): a skill is a structured procedure, not just
+  // a prompt. These compile into a rich "how to do the work" block, so the agent
+  // follows real steps, produces the expected output, and self-checks against the
+  // rules — integrated with the Company Brain (knowledge is injected by the
+  // Context Engine) and the tool grants above.
+  version         Int     @default(1) // bumped on each edit
+  procedures      Json? // ordered steps: [{ title, detail }]
+  expectedOutput  String? @db.Text // what a correct result looks like (shape/format)
+  validationRules String? @db.Text // checks the agent must satisfy before finishing
+
   usersCount Int   @default(0)
   rating     Float @default(0)
 

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { Prisma } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
@@ -44,6 +45,11 @@ function cleanTools(tools: string[] | undefined): string[] {
   return Array.from(new Set((tools ?? []).filter((t) => TOOL_LABELS[t])));
 }
 
+export interface SkillProcedure {
+  title: string;
+  detail?: string;
+}
+
 export interface SkillInput {
   name: string;
   description?: string | null;
@@ -51,6 +57,17 @@ export interface SkillInput {
   icon?: string | null;
   tools: string[];
   agentIds: string[];
+  procedures?: SkillProcedure[];
+  expectedOutput?: string | null;
+  validationRules?: string | null;
+}
+
+// Keep only well-formed procedure steps (a title is required; detail optional).
+function cleanProcedures(steps: SkillProcedure[] | undefined): SkillProcedure[] {
+  return (steps ?? [])
+    .map((s) => ({ title: (s.title ?? '').trim(), detail: (s.detail ?? '').trim() || undefined }))
+    .filter((s) => s.title.length > 0)
+    .slice(0, 20);
 }
 
 // Reconcile which agents carry this skill (validated against the tenant).
@@ -82,6 +99,9 @@ export async function createSkill(input: SkillInput): Promise<Result> {
       icon: input.icon?.trim() || 'sparkle',
       promptTemplate: input.instructions?.trim() || null,
       tools: cleanTools(input.tools),
+      procedures: cleanProcedures(input.procedures) as unknown as Prisma.InputJsonValue,
+      expectedOutput: input.expectedOutput?.trim() || null,
+      validationRules: input.validationRules?.trim() || null,
     },
     select: { id: true },
   });
@@ -109,6 +129,10 @@ export async function updateSkill(id: string, input: SkillInput): Promise<Result
       icon: input.icon?.trim() || 'sparkle',
       promptTemplate: input.instructions?.trim() || null,
       tools: cleanTools(input.tools),
+      procedures: cleanProcedures(input.procedures) as unknown as Prisma.InputJsonValue,
+      expectedOutput: input.expectedOutput?.trim() || null,
+      validationRules: input.validationRules?.trim() || null,
+      version: { increment: 1 }, // each edit is a new version
     },
   });
   await setSkillAgents(cid, id, input.agentIds ?? []);

@@ -96,6 +96,11 @@ agent runtime)** — never by hiding a button or a page.
   point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
   knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
   content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
+- **Skills Engine** — `Skill`/`AgentSkill` + `skillPromptBlock`/`skillToolIds`
+  (`lib/agent/core.ts`), authored via `lib/actions/skills.ts`. A skill is a
+  structured procedure (steps + expected output + validation + version + tool
+  grants), compiled into the turn alongside knowledge/memory. Extend the `Skill`
+  model; don't add a parallel skill store. See `docs/SKILLS_ENGINE.md`.
 - **HR / recruitment** — `lib/agent/hr-agent.ts` (hire gateway
   `onboardAndDeployAgent`), `lib/agent/conductor.ts` (the Maestro),
   `lib/actions/recruitment.ts` + `JobProposal` (propose → owner approves → hire).

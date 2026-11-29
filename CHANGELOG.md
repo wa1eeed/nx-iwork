@@ -80,6 +80,16 @@ platform. Branch only — `main` untouched, not deployed.
   verification & status breakdowns, memories, top tenants), honest about deferred
   fail-closed scope (paid-embedding metering, multi-provider registry, per-tenant
   limits). Verified live.
+- **Skills Engine** (`docs/SKILLS_ENGINE.md`): a skill is now a **structured
+  procedure**, not just a prompt — the `Skill` model gained ordered `procedures`
+  (`[{title, detail}]`), `expectedOutput`, `validationRules`, and `version` (bumped
+  on edit). `skillPromptBlock` compiles these into a rich "how to do the work"
+  block injected in every runner (shared `loadAgentWithContext`); the `/skills`
+  editor gained a procedure builder + expected-output + validation fields.
+  Verified live: Sara M. followed a 3-step "Short marketing post" skill, produced
+  the exact expected format (3 lines + 3 hashtags), and self-validated against the
+  rules. (Tool Registry, marketplace, per-skill knowledge pinning deferred —
+  Master Vision §13.)
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

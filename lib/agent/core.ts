@@ -83,18 +83,49 @@ export function loadAgentWithContext(agentId: string, companyId: string) {
       aiModel: { select: { modelId: true, provider: true, enabled: true } },
       // Attached skills: their instructions are injected into the system prompt
       // and their tools are granted to the agent.
-      skills: { select: { skill: { select: { promptTemplate: true, tools: true } } } },
+      skills: { select: { skill: { select: { name: true, promptTemplate: true, tools: true, procedures: true, expectedOutput: true, validationRules: true } } } },
     },
   });
 }
 
-// The instructions block for an agent's attached skills (empty when none).
-export function skillPromptBlock(skills: { skill: { promptTemplate: string | null } }[]): string {
-  const parts = skills
-    .map((s) => s.skill.promptTemplate?.trim())
-    .filter((p): p is string => Boolean(p));
-  if (parts.length === 0) return '';
-  return `## Your skills\nApply these when relevant:\n${parts.map((p) => `- ${p}`).join('\n')}`;
+// A structured skill compiled into a "how to do the work" block (Skills Engine,
+// Master Vision §13): instructions + ordered procedures + expected output +
+// validation rules — not just a prompt line. Knowledge the skill relies on is
+// injected separately by the Context Engine; the skill's tools are granted via
+// skillToolIds. Empty when the agent has no usable skills.
+interface SkillShape {
+  name: string;
+  promptTemplate: string | null;
+  procedures?: unknown; // Json: [{ title, detail }]
+  expectedOutput?: string | null;
+  validationRules?: string | null;
+}
+
+export function skillPromptBlock(skills: { skill: SkillShape }[]): string {
+  const blocks = skills
+    .map(({ skill: s }) => {
+      const parts: string[] = [];
+      if (s.promptTemplate?.trim()) parts.push(s.promptTemplate.trim());
+      const steps = Array.isArray(s.procedures) ? (s.procedures as { title?: string; detail?: string }[]) : [];
+      if (steps.length > 0) {
+        const lines = steps
+          .map((p, i) => {
+            const title = (p?.title ?? '').toString().trim();
+            const detail = (p?.detail ?? '').toString().trim();
+            if (!title && !detail) return '';
+            return `${i + 1}. ${title}${detail ? ` — ${detail}` : ''}`;
+          })
+          .filter(Boolean);
+        if (lines.length) parts.push(`الخطوات (اتبعها بالترتيب):\n${lines.join('\n')}`);
+      }
+      if (s.expectedOutput?.trim()) parts.push(`المخرج المتوقّع:\n${s.expectedOutput.trim()}`);
+      if (s.validationRules?.trim()) parts.push(`قواعد التحقّق (تأكّد منها قبل إنهاء العمل):\n${s.validationRules.trim()}`);
+      if (parts.length === 0) return '';
+      return `### مهارة: ${s.name}\n${parts.join('\n')}`;
+    })
+    .filter(Boolean);
+  if (blocks.length === 0) return '';
+  return `## مهاراتك (طبّق المناسب منها للمهمة — اتبع خطواتها، التزم مخرجها المتوقّع، وتحقّق من قواعدها قبل الإنهاء):\n${blocks.join('\n\n')}`;
 }
 
 // The union of tool ids granted by an agent's attached skills.

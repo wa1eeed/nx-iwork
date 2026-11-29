@@ -21,6 +21,10 @@ export default async function SkillsPage() {
             icon: true,
             promptTemplate: true,
             tools: true,
+            procedures: true,
+            expectedOutput: true,
+            validationRules: true,
+            version: true,
             agents: { select: { agentId: true } },
           },
         }),
@@ -40,6 +44,10 @@ export default async function SkillsPage() {
     instructions: s.promptTemplate ?? '',
     tools: s.tools,
     agentIds: s.agents.map((a) => a.agentId),
+    procedures: Array.isArray(s.procedures) ? (s.procedures as { title: string; detail?: string }[]) : [],
+    expectedOutput: s.expectedOutput ?? '',
+    validationRules: s.validationRules ?? '',
+    version: s.version,
   }));
 
   return (
