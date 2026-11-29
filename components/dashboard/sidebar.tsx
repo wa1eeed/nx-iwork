@@ -105,6 +105,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: '/agent-work', icon: ListChecks, labelKey: 'agentWork' },
       { href: '/skills', icon: Wand2, labelKey: 'skills' },
       { href: '/knowledge', icon: BookOpen, labelKey: 'knowledge' },
+      { href: '/capabilities', icon: Sparkles, labelKey: 'capabilities' },
     ],
   },
   {

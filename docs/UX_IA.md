@@ -38,6 +38,14 @@ Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
 grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
 Finance · Configure).
 
+**Knowledge & Capabilities (`/capabilities`)** — what the workforce can do and
+whether it's connected (`lib/capabilities/overview.ts`). Makes the capability
+distinction explicit per category — AI models, Company Brain, Skills, Web fetch
+(available), Web search (required-but-unavailable until a search provider is
+connected), Integrations/MCP, Agent tools — with status badges (connected /
+available / needs-connection / not-set-up) and links to each capability's
+workspace. Reuses the AI/search/skills/MCP registries; real counts.
+
 **Agent Inbox (`/inbox`)** — the unified "what needs you" (`lib/inbox/items.ts`):
 aggregates pending **approvals** (Approval), pending **hires** (JobProposal DRAFT),
 and **deliverables awaiting review** (AgentOutput READY) into one actionable list,
