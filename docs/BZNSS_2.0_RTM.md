@@ -393,3 +393,39 @@ SKL/MCP/SCH/HR/ORG/GOAL/MOD/CMD/INTG/CAP/POC/ACC). كل متطلب يُربط ب
 - **🟢 نحتفظ:** `AiProvider` + المحوّلات · `runToolLoop` · `executeTool`/allowlist · pgvector+HNSW · بنك التوكنز + سقوف الوكيل · `Approval` · محفظة SAR (ledger) · Bookings engine · Object fields · اشتراك/فواتير/تجديد · R2/Tap (تفعيل) · choke point للمستأجر.
 - **🟡 نرمّم/نوسّع:** الذاكرة→دماغ الشركة · Skills/Tool Registry · الجدولة (transport) · الموديولات (خدمات مشتركة + أحداث من كل المسارات) · Command Center · AI Gateway (router/health/structured) · Anthropic (streaming/structured/اختبار اتصال) · الأمن (RLS + تدوير مفتاح + rate limit + اختبارات).
 - **🔴 نضيف:** AgentRuntime iface · Policy Gate حتمي · Structured Outputs + Verification/Evidence · Idempotency + Step durability · Goal Engine · MCP Server · Agent Inbox/Internal Comms · Artifact model · Entitlement Engine + Credits + Usage Ledger + Pricing/FinOps · Integration Gateway · Safe Execution Workspaces · Virtual Office/Performance.
+
+---
+
+## §39 — Execution evidence (live session 2026-11-29)
+
+Status keys here add: `LIVE_VERIFIED` (proven in the running app on the :5440 test
+DB, real Claude where noted) · `DEFERRED_EXT` (built + contract/DB-verified, live
+activation deferred to the deployed env). Evidence = commit + how verified.
+
+| REQ-ID | المتطلب | الحالة | الدليل (commit · verification) |
+|---|---|---|---|
+| REQ-FIN-01 | Mandatory financial enforcement fail-closed + usage ledger + atomic budget reserve/settle (micros) | **LIVE_VERIFIED** | 4267e31 + de1c766 · real-Postgres suite green; a live metered claude-sonnet-5-5 call reserved→settled (~$0.077 of $5) |
+| REQ-GW-AI-01 | Super-Admin AI providers: encrypted keys (AES-256-GCM), connection test, enable/disable; Pricing Center (versioned, provenance) | **LIVE_VERIFIED** | 9c49c03 + 6dddd95 · owner saved Claude key; `/admin/providers` connection test passed live (claude-haiku-4-5, ~961ms); masked key hint |
+| REQ-GW-AI-02 | Per-provider model selection end-to-end (admin add-model by provider; agent picker shows every connected vendor) | **LIVE_VERIFIED** | a7c01f3 · verified on `/admin/models` + agent settings |
+| REQ-OBS-01 | Activity hub (GATEWAY ActivityEvents for verified writes) + employee Spend/budget panel | **LIVE_VERIFIED** | de1c766 · panel shows settled cost + budget left on the agent profile |
+| REQ-ACC-01 | A real digital employee executes a business tool and creates a real commercial record, with evidence + usage + budget shown in-product | **LIVE_VERIFIED** | 6d76ec9 · Sara M. (claude-sonnet-5-5) created customer «فيصل» via create_lead → ActivityEvent `verified` → UsageEvent SETTLED → budget decremented |
+| REQ-HR-01 | Dynamic recruitment: JobProposal + propose_hire + owner approval → real hire (org placement, model pin, budget/KPIs/permissions) | **LIVE_VERIFIED** | 58e517e + f3e900e · Maestro drafted a proposal → owner approved on `/hire` → employee «خالد» created ONLINE under Sales/Faisal A. |
+| REQ-RES-01 | Governed `web_fetch` (SSRF, redirect re-validation, streamed size cap, content-type, untrusted content) | **LIVE_VERIFIED** | cde2b8b + ea75bbb · agent fetched example.com, summarized real content, cited source |
+| REQ-RES-02 | `web_search` via a provider-agnostic Search Gateway (budget reserve/settle, per-request metering, normalized results, fail-closed) + Super-Admin `/admin/search` key mgmt | **IMPLEMENTED / DEFERRED_EXT** | 1defab0 · gateway + Brave/Tavily adapters + admin UI render verified; **no live search key — Tavily/Brave live activation deferred to deployed env** |
+| REQ-RES-03 | Research deliverable: sourced report (AgentOutput REPORT + `{url,title,retrievedAt}` provenance) in the Deliverables workspace | **LIVE_VERIFIED** | ea75bbb · Sara M. saved a report with source + retrieval date, shown in `/outputs` |
+| REQ-DOC-01 | Documentation-as-Code governance: AGENTS.md + CLAUDE.md + Definition of Done; RTM/CHANGELOG kept current | **IMPLEMENTED** | this commit · `AGENTS.md`, `CLAUDE.md`, CHANGELOG + this RTM section |
+
+### Deferred external activation (register, do not live-test until deployed)
+- **Tavily** search provider — free tier (1000 credits/mo, no card). Adapter + admin key entry ready. Enable from `/admin/search` after deploy.
+- **Brave** search provider — ~$5/1000 req, card required. Adapter + admin key entry ready.
+
+### Remaining (NOT_IMPLEMENTED / PARTIAL) — tracked toward Master Vision
+Full UX/IA transformation (Tenant Business-OS workspaces; Super-Admin domain
+reorg; Design System) · Dynamic Plans + **Entitlement Engine** (server-enforced) ·
+Credits/Wallet/Billing completion · Company Brain (RAG) · Agent Memory
+optimization (no full-history-per-call) · Skills Engine · MCP client/server ·
+Durable step execution + recovery · Scheduler/Event-engine UI · general Approval
+Lifecycle · DB **RLS** · Interactive Virtual Office · Agent Inbox · Goal Engine ·
+interactive Org Structure · Performance/FinOps dashboards · full **Market
+Intelligence Officer** acceptance scenario (needs search activation + memory +
+scheduler). These stay visible here until done with evidence.

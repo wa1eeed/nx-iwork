@@ -66,3 +66,7 @@ Thumbs.db
 
 # Local agent state (Claude Code)
 .claude/
+.env.docker
+
+# CLAUDE.md is tracked in THIS repo (engineering instructions) despite a global ignore
+!CLAUDE.md

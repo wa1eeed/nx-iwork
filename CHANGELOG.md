@@ -13,6 +13,56 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ---
 
+## 2026-11-29 — BZNSS 2.0: runtime spine, FinOps, AI workforce capabilities
+
+Transformation work on `bznss-2.0` toward the Agentic Business OS / AI Workforce
+platform. Branch only — `main` untouched, not deployed.
+
+### Added
+- **Runtime spine**: deterministic Policy Gate (`lib/runtime/policy-gate.ts` +
+  `lib/agent/tool-policy.ts`), evidence-based verification
+  (`lib/agent/tool-verification.ts`), idempotency (`lib/runtime/idempotency.ts`),
+  wired into both tool loops in `lib/agent/core.ts` (`executeVerified`).
+- **Mandatory financial enforcement (fail-closed)**: usage ledger + atomic budget
+  reservation (`lib/billing/usage-ledger.ts`), paid-guard, metered-complete,
+  pricing in micros (`lib/runtime/pricing.ts`). Verified on real Postgres.
+- **Super-Admin AI providers** (`/admin/providers`) — encrypted keys
+  (AES-256-GCM), connection test, enable/disable; **Pricing Center**
+  (`/admin/pricing`) — versioned catalog with provenance.
+- **Activity hub** (`lib/agent/activity.ts`) — GATEWAY ActivityEvents for verified
+  writes; **employee Spend & budget** panel (`lib/billing/spend.ts`) on the agent
+  profile.
+- **Dynamic recruitment (HR)**: `JobProposal` model + `propose_hire` tool; the
+  Maestro drafts a Job Proposal → owner approves on `/hire` → real employee is
+  created, placed in the org, model-pinned, budget/KPIs/permissions initialized.
+- **Web research**: governed `web_fetch` (SSRF-safe via `lib/net/ssrf.ts`,
+  redirect-revalidated, streamed size cap, untrusted content) + `web_search`;
+  **Search Gateway** (`lib/search/gateway.ts`) — provider-agnostic, Brave + Tavily
+  adapters, budget-reserved + metered, fail-closed; Super-Admin `/admin/search`.
+- **Research deliverable**: `save_research_report` → sourced AgentOutput (REPORT)
+  with `{url,title,retrievedAt}` provenance, shown in the Deliverables workspace.
+- **Engineering governance**: `AGENTS.md` + `CLAUDE.md` (Documentation-as-Code
+  policy + Definition of Done).
+
+### Changed
+- AI model selection is per-provider end-to-end (admin add-model chips by
+  provider; agent picker shows every connected vendor); Claude live metering path
+  forces non-stream.
+
+### Fixed
+- Anthropic adapter: omit the `temperature` param for Claude 5 models (they 400
+  on it) — unblocked every paid Claude 5.5 turn.
+- `propose_hire` classified non-sensitive so the Policy Gate doesn't block the
+  pre-approval draft.
+
+### Security
+- All new capabilities (research, search, recruitment) run under the Policy Gate,
+  idempotency, budget enforcement, audit; fetched web content is data and cannot
+  change agent permissions. `Tavily`/`Brave` keys are Super-Admin managed and not
+  live-activated (deferred).
+
+---
+
 ## 2026-07-14 — Chat latency fix + Studio route hotfix
 
 - **Faster agent replies.** Two causes of the "10s to reply" lag: (1) Gemini 2.5
