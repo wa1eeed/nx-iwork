@@ -20,11 +20,27 @@ import type { ClaudeModel } from '@prisma/client';
 export async function resolveRunnableModelId(companyId: string, tier?: ClaudeModel | null): Promise<string | null> {
   const connected = await connectedProviders();
   if (!connected.size) return null;
-  const base = { enabled: true, provider: { in: [...connected] } };
-  const order = [{ isDefault: 'desc' as const }, { sortOrder: 'asc' as const }];
-  const byTier = tier ? await db.aiModel.findFirst({ where: { ...base, tier }, orderBy: order, select: { id: true } }) : null;
-  const any = byTier ?? (await db.aiModel.findFirst({ where: base, orderBy: order, select: { id: true } }));
-  return any?.id ?? null;
+  const candidates = await db.aiModel.findMany({
+    where: { enabled: true, provider: { in: [...connected] } },
+    orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }],
+    select: { id: true, provider: true, modelId: true, tier: true },
+  });
+  if (candidates.length === 0) return null;
+  // A model is truly runnable only if it ALSO has a documented price (the paid
+  // path fails closed on a missing price). Prefer a priced tier match, then any
+  // priced model, then fall back to any connected model (provider still resolves).
+  const prices = await db.modelPrice.findMany({
+    where: { OR: candidates.map((c) => ({ provider: c.provider, model: c.modelId })) },
+    select: { provider: true, model: true },
+  });
+  const priced = new Set(prices.map((p) => `${p.provider}/${p.model}`));
+  const isPriced = (c: (typeof candidates)[number]) => priced.has(`${c.provider}/${c.modelId}`);
+  const pick =
+    candidates.find((c) => c.tier === tier && isPriced(c)) ??
+    candidates.find(isPriced) ??
+    candidates.find((c) => c.tier === tier) ??
+    candidates[0];
+  return pick?.id ?? null;
 }
 import type { AiProvider, AiProviderId } from './types';
 
