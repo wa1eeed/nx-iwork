@@ -25,7 +25,7 @@ export default async function OutputsPage() {
       orderBy: { createdAt: 'desc' },
       take: 200,
       select: {
-        id: true, title: true, body: true, type: true, status: true, createdAt: true,
+        id: true, title: true, body: true, type: true, status: true, createdAt: true, metadata: true,
         agent: { select: { id: true, name: true } },
         customer: { select: { name: true } },
       },
@@ -35,17 +35,24 @@ export default async function OutputsPage() {
     db.agentOutput.count({ where: { companyId, status: 'READY' } }),
   ]);
 
-  const items: OutputItem[] = rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    body: r.body,
-    type: r.type,
-    status: r.status,
-    agentId: r.agent.id,
-    agentName: r.agent.name,
-    customerName: r.customer?.name ?? null,
-    createdAt: r.createdAt.toISOString(),
-  }));
+  const items: OutputItem[] = rows.map((r) => {
+    const meta = (r.metadata ?? {}) as { sources?: { url: string; title?: string | null; retrievedAt?: string }[]; findings?: string[] };
+    return {
+      id: r.id,
+      title: r.title,
+      body: r.body,
+      type: r.type,
+      status: r.status,
+      agentId: r.agent.id,
+      agentName: r.agent.name,
+      customerName: r.customer?.name ?? null,
+      createdAt: r.createdAt.toISOString(),
+      sources: Array.isArray(meta.sources)
+        ? meta.sources.filter((s) => s?.url).map((s) => ({ url: s.url, title: s.title ?? null, retrievedAt: s.retrievedAt ?? '' }))
+        : undefined,
+      findings: Array.isArray(meta.findings) ? meta.findings.filter((f): f is string => typeof f === 'string') : undefined,
+    };
+  });
 
   // Agents that have produced outputs — the filter's option set.
   const agentMap = new Map<string, string>();

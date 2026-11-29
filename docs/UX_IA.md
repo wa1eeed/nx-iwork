@@ -38,6 +38,13 @@ Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
 grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
 Finance · Configure).
 
+**Business Deliverables (`/outputs`)** — the unified deliverables workspace
+(`components/dashboard/outputs-hub.tsx`): every AgentOutput, filterable by type /
+status / agent + free-text search, with the review lifecycle (approve / publish /
+archive). Research reports surface their **evidence**: Key findings + Sources
+(clickable links with retrieval dates) from `AgentOutput.metadata`. Improved, not
+rebuilt.
+
 **Performance & FinOps (`/performance`)** — real employee performance + cost
 (`lib/perf/summary.ts`): per-employee verified actions (ActivityEvent), delivered
 outputs (AgentOutput), completed/failed tasks (Agent counters), and settled spend

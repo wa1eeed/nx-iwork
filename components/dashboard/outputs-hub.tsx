@@ -5,12 +5,17 @@ import { useTranslations, useLocale } from 'next-intl';
 import ReactMarkdown from 'react-markdown';
 import {
   FileText, ClipboardList, Megaphone, BarChart3, MessageSquare, Activity,
-  Check, Send, Archive, RotateCcw, ChevronDown, ChevronUp, UserRound,
+  Check, Send, Archive, RotateCcw, ChevronDown, ChevronUp, UserRound, Search, ExternalLink, Link2, Target,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setOutputStatus } from '@/lib/actions/outputs';
 import type { AgentOutputStatus, AgentOutputType } from '@prisma/client';
 
+export interface OutputSource {
+  url: string;
+  title: string | null;
+  retrievedAt: string; // ISO or ''
+}
 export interface OutputItem {
   id: string;
   title: string;
@@ -21,6 +26,9 @@ export interface OutputItem {
   agentName: string;
   customerName: string | null;
   createdAt: string; // ISO
+  // Evidence/provenance for research deliverables (from AgentOutput.metadata).
+  sources?: OutputSource[];
+  findings?: string[];
 }
 
 const TYPE_ICON: Record<AgentOutputType, typeof FileText> = {
@@ -55,6 +63,7 @@ export function OutputsHub({ items, agents }: { items: OutputItem[]; agents: Arr
   const [typeF, setTypeF] = useState<'all' | AgentOutputType>('all');
   const [statusF, setStatusF] = useState<'all' | AgentOutputStatus>('all');
   const [agentF, setAgentF] = useState<'all' | string>('all');
+  const [q, setQ] = useState(''); // free-text search over title + body
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -68,7 +77,8 @@ export function OutputsHub({ items, agents }: { items: OutputItem[]; agents: Arr
     (o) =>
       (typeF === 'all' || o.type === typeF) &&
       (statusF === 'all' || o.status === statusF) &&
-      (agentF === 'all' || o.agentId === agentF),
+      (agentF === 'all' || o.agentId === agentF) &&
+      (q.trim() === '' || o.title.toLowerCase().includes(q.toLowerCase()) || o.body.toLowerCase().includes(q.toLowerCase())),
   );
 
   function toggle(id: string) {
@@ -114,6 +124,15 @@ export function OutputsHub({ items, agents }: { items: OutputItem[]; agents: Arr
             ))}
           </select>
         )}
+        <div className="relative ms-auto">
+          <Search className="pointer-events-none absolute inset-y-0 start-2.5 my-auto size-3.5 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('searchPlaceholder')}
+            className="w-44 rounded-lg border bg-card py-1.5 ps-8 pe-3 text-sm outline-none focus:ring-2 focus:ring-ring sm:w-56"
+          />
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -167,8 +186,36 @@ export function OutputsHub({ items, agents }: { items: OutputItem[]; agents: Arr
                 </div>
 
                 {isOpen && (
-                  <div className="mt-3 rounded-xl bg-muted/40 p-3 text-sm leading-relaxed [&_a]:underline [&_h1]:mb-1 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mb-1 [&_h2]:mt-2 [&_h2]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:ps-5">
-                    <ReactMarkdown>{o.body}</ReactMarkdown>
+                  <div className="mt-3 space-y-3">
+                    <div className="rounded-xl bg-muted/40 p-3 text-sm leading-relaxed [&_a]:underline [&_h1]:mb-1 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mb-1 [&_h2]:mt-2 [&_h2]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:ps-5">
+                      <ReactMarkdown>{o.body}</ReactMarkdown>
+                    </div>
+                    {(o.findings?.length || o.sources?.length) ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {o.findings?.length ? (
+                          <div className="rounded-xl border p-3">
+                            <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Target className="size-3.5" />{t('findings')}</p>
+                            <ul className="list-disc space-y-0.5 ps-5 text-xs text-foreground/80">{o.findings.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                          </div>
+                        ) : null}
+                        {o.sources?.length ? (
+                          <div className="rounded-xl border p-3">
+                            <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Link2 className="size-3.5" />{t('sources')}</p>
+                            <ul className="space-y-1 text-xs">
+                              {o.sources.map((s, i) => (
+                                <li key={i} className="flex items-start gap-1.5">
+                                  <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 text-primary hover:underline" dir="ltr">
+                                    <ExternalLink className="size-3 shrink-0" />
+                                    <span className="truncate">{s.title || s.url}</span>
+                                  </a>
+                                  {s.retrievedAt ? <span className="shrink-0 text-muted-foreground" dir="ltr">· {s.retrievedAt.slice(0, 10)}</span> : null}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
                 )}
 
