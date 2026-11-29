@@ -38,6 +38,13 @@ Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
 grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
 Finance · Configure).
 
+**Interactive org structure (`/departments`)** — a live reporting tree
+(`lib/org/structure.ts` + `components/dashboard/org-structure.tsx`): owner →
+Maestro → managers → employees from `Agent.parentId`, each node showing
+department + live status and linking to the employee profile; manager nodes show
+their direct-report count. Not a static chart. Department management sits below
+on the same page (no new sidebar item).
+
 **Business Command Center (`/command`)** — the executive cockpit. Improved (not
 rebuilt) with a real-data executive summary (`lib/command/state.ts` `ExecSummary`):
 pending approvals, pending hires (JobProposal), deliverables awaiting review
