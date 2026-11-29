@@ -54,6 +54,12 @@ platform. Branch only — `main` untouched, not deployed.
   on it) — unblocked every paid Claude 5.5 turn.
 - `propose_hire` classified non-sensitive so the Policy Gate doesn't block the
   pre-approval draft.
+- **Agents with no pinned model fell back to the managed default (Vertex) and
+  errored "AI service (Vertex) not configured" even when Claude was connected.**
+  New agents now auto-pin to a runnable connected-provider model
+  (`resolveRunnableModelId`, prefers the tier then any enabled connected model) at
+  creation (`create_agent` + recruitment approval); existing unpinned agents are
+  backfilled. Verified: previously-broken agents resolve to anthropic (paid).
 
 ### Security
 - All new capabilities (research, search, recruitment) run under the Policy Gate,

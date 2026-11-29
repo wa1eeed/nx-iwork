@@ -12,7 +12,7 @@ import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
 import { hrAgent } from '@/lib/agent/hr-agent';
-import { connectedProviders } from '@/lib/ai/provider-credentials';
+import { resolveRunnableModelId } from '@/lib/ai';
 
 type Result = { ok: true; agentId?: string } | { ok: false; error: string };
 
@@ -108,14 +108,10 @@ export async function approveProposal(id: string): Promise<Result> {
     parentId = mgr?.id ?? null;
   }
 
-  // Pin a concrete model from a CONNECTED provider matching the proposed tier, so
-  // the new hire can actually run (otherwise it falls back to a provider with no key).
-  const connected = await connectedProviders();
-  let aiModelId: string | null = null;
-  if (connected.size) {
-    const m = await db.aiModel.findFirst({ where: { enabled: true, tier: p.model, provider: { in: [...connected] } }, orderBy: { sortOrder: 'asc' }, select: { id: true } });
-    aiModelId = m?.id ?? null;
-  }
+  // Pin a concrete model from a CONNECTED provider (preferring the proposed tier,
+  // else any enabled connected model) so the new hire can actually run instead of
+  // falling back to the managed default (which may be unconfigured).
+  const aiModelId = await resolveRunnableModelId(who.companyId, p.model);
 
   let agentId: string;
   try {

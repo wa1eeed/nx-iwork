@@ -8,7 +8,24 @@ import { createAnthropicProvider } from './providers/anthropic';
 import { createGoogleProvider } from './providers/google';
 import { createOpenAiProvider } from './providers/openai';
 import { createVertexProvider, isVertexConfigured } from './providers/vertex';
-import { platformProviderAsync } from './provider-credentials';
+import { platformProviderAsync, connectedProviders } from './provider-credentials';
+import type { ClaudeModel } from '@prisma/client';
+
+// Resolve a CONCRETE, runnable registry model id for a company: an enabled model
+// whose provider is actually connected (has a key), preferring the requested tier
+// then the platform default, then any enabled connected model. Returns null when
+// no provider is connected. Used to PIN agents to a model that can actually run,
+// so an agent never falls back to the managed default (Vertex) when that isn't
+// configured but a paid provider (e.g. Claude) is connected.
+export async function resolveRunnableModelId(companyId: string, tier?: ClaudeModel | null): Promise<string | null> {
+  const connected = await connectedProviders();
+  if (!connected.size) return null;
+  const base = { enabled: true, provider: { in: [...connected] } };
+  const order = [{ isDefault: 'desc' as const }, { sortOrder: 'asc' as const }];
+  const byTier = tier ? await db.aiModel.findFirst({ where: { ...base, tier }, orderBy: order, select: { id: true } }) : null;
+  const any = byTier ?? (await db.aiModel.findFirst({ where: base, orderBy: order, select: { id: true } }));
+  return any?.id ?? null;
+}
 import type { AiProvider, AiProviderId } from './types';
 
 export * from './types';

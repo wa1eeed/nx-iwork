@@ -2302,6 +2302,13 @@ export async function executeTool(
           model: args.model === 'smart' ? 'SONNET' : 'HAIKU',
           force: true, // the owner asked via the conductor — don't block on overlap
         });
+        // Pin the new hire to a CONCRETE connected-provider model so it can run
+        // (otherwise it falls back to the managed default, which may be unconfigured).
+        {
+          const { resolveRunnableModelId } = await import('@/lib/ai');
+          const pinId = await resolveRunnableModelId(ctx.companyId, args.model === 'smart' ? 'SONNET' : 'HAIKU');
+          if (pinId) await db.agent.updateMany({ where: { id: agentId, companyId: ctx.companyId }, data: { aiModelId: pinId } });
+        }
         await db.timelineEvent.create({
           data: {
             companyId: ctx.companyId,
