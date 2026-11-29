@@ -38,6 +38,13 @@ Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
 grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
 Finance · Configure).
 
+**Performance & FinOps (`/performance`)** — real employee performance + cost
+(`lib/perf/summary.ts`): per-employee verified actions (ActivityEvent), delivered
+outputs (AgentOutput), completed/failed tasks (Agent counters), and settled spend
+(UsageEvent), plus a company summary (spend this month, budget, totals). Every
+value is sourced from a runtime row — no vanity metrics. Lives under the Finance
+section.
+
 **Interactive org structure (`/departments`)** — a live reporting tree
 (`lib/org/structure.ts` + `components/dashboard/org-structure.tsx`): owner →
 Maestro → managers → employees from `Agent.parentId`, each node showing

@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   CheckCircle,
   CircleDollarSign,
+  Gauge,
   Contact,
   FileText,
   HandCoins,
@@ -116,6 +117,7 @@ export const NAV_SECTIONS: NavSection[] = [
     // Money: revenue, discounts, and the account with the platform.
     sectionKey: 'finance',
     items: [
+      { href: '/performance', icon: Gauge, labelKey: 'performance' },
       { href: '/sales', icon: CircleDollarSign, labelKey: 'financials' },
       { href: '/coupons', icon: TicketPercent, labelKey: 'coupons' },
       { href: '/wallet', icon: Wallet, labelKey: 'wallet' },
