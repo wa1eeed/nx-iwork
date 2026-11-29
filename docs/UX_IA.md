@@ -1,0 +1,52 @@
+# UX & Information Architecture — BZNSS 2.0
+
+> Status: living · Owner: UI/UX · Related: directive §6–10 (Full Product UX & IA).
+> This is the map of *where things live and why*. Update it when a page is added,
+> merged, moved, or removed, with the reason.
+
+## Principle
+
+BZNSS is a **Business Operating System**, not a bag of pages. Navigation is
+grouped by **functional domain**, not one sidebar entry per feature. When you add
+a surface, place it under the right domain group — do **not** add a new top-level
+item. Entitlement-aware: the UI reflects plan/modules/permissions, but visibility
+is **never** the security boundary (enforcement is in the backend/API/runtime).
+
+## Super Admin — SaaS management, grouped by domain
+
+Source of truth: `components/admin/admin-nav.tsx` (`ADMIN_NAV_SECTIONS`). Labels:
+`messages/*/admin.nav.sections`.
+
+| Domain | Pages | Purpose |
+|---|---|---|
+| **Overview** | `/admin` | Platform overview (tenants, usage, health). |
+| **Tenants** | `/admin/companies` | Tenant & user management, lifecycle, limits. |
+| **AI Gateway** | `/admin/models`, `/admin/providers` | Model registry + encrypted AI-provider credentials, connection test, routing. |
+| **Integrations** | `/admin/search` | External-service providers via the Integration Gateway (search now; MCP/comms later merge here). |
+| **Commerce & FinOps** | `/admin/pricing`, `/admin/plans`, `/admin/services` | Versioned pricing/FinOps, plans & storage (→ Entitlement Engine), service marketplace. |
+| **Platform** | `/admin/settings` | Platform-wide settings & operations. |
+
+*Rationale:* the admin was a flat 9-item list where related surfaces (Models + AI
+providers; the two provider managers) were scattered, and new pages piled on top
+(the owner could not find where a key was saved). Grouping by domain fixes
+findability and sets the slots for upcoming Integration Center / Entitlement
+Engine / FinOps work **without** more top-level items.
+
+## Tenant Dashboard — toward a Business OS
+
+Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
+grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
+Finance · Configure). Target workspaces per directive §7 (Business Command
+Center · Interactive Virtual Office · Workforce Management · Interactive Org
+Structure · Operations & Goals · Communications/Inbox · Knowledge & Capabilities ·
+Business Deliverables · Business Modules · Performance & FinOps) are being mapped
+onto these groups by **merging/tabbing**, not by adding a page per bullet. This
+section is updated as each workspace lands (honest state only — no fake UI for
+unimplemented logic).
+
+## Page rationalization (KEEP / IMPROVE / MERGE / RELOCATE / REPLACE / REMOVE)
+
+Classification is recorded here as pages are reviewed. Nothing is removed before
+verifying its function, route links, APIs, DB/entitlement/permission dependencies,
+and a complete, tested replacement — and never a Master-Vision feature "to simplify
+the UI". (Table grows per review.)

@@ -1627,7 +1627,15 @@
       "models": "النماذج",
       "providers": "المزوّدون",
       "search": "مزوّدو البحث",
-      "pricing": "مركز التسعير"
+      "pricing": "مركز التسعير",
+      "sections": {
+        "overview": "نظرة عامة",
+        "tenants": "المستأجرون",
+        "aiGateway": "بوّابة الذكاء",
+        "integrations": "التكاملات",
+        "commerce": "التجارة والفوترة",
+        "platform": "المنصّة"
+      }
     },
     "plans": {
       "title": "الباقات والتخزين",

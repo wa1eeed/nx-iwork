@@ -1627,7 +1627,15 @@
       "models": "Models",
       "providers": "AI providers",
       "search": "Search providers",
-      "pricing": "Pricing"
+      "pricing": "Pricing",
+      "sections": {
+        "overview": "Overview",
+        "tenants": "Tenants",
+        "aiGateway": "AI Gateway",
+        "integrations": "Integrations",
+        "commerce": "Commerce & FinOps",
+        "platform": "Platform"
+      }
     },
     "plans": {
       "title": "Plans & storage",
