@@ -99,12 +99,23 @@ facts are never blindly overwritten), `setKnowledgeVerification`,
   top-k — not the whole base. ✔ (retrieval eval).
 - B (memory recall), C (versioning/freshness), F (research memory) — next slices.
 
+## Management UI — `/knowledge` (Company Brain card)
+
+`lib/actions/company-brain.ts` (owner server actions over the ingestion choke
+point) + `components/dashboard/company-brain-manager.tsx`. The owner can: add
+knowledge (title/content/scope/department/category/classification), **review
+agent-proposed UNVERIFIED items** (Approve → OWNER_APPROVED / Reject), edit
+(creates a new version that supersedes the old), archive, delete, and search. Each
+item shows its scope/source/classification/version badges and whether it is
+semantically indexed; a banner states when embeddings are off (keyword-only).
+Verified live: the review → Approve loop promoted an `AGENT_INFERENCE` item to
+`OWNER_APPROVED`.
+
 ## Deferred / next
 
 - AgentMemory lifecycle surfacing (kind/source/verified via `metadata`), learning
   from work, research memory (B, C, F).
-- Company Brain management UI (add/verify/supersede/search/scope/access) + agent
-  profile knowledge/memory panels.
+- Agent profile knowledge-access + memory panels.
 - Super-Admin embedding-provider registry, usage metering of embeddings, limits.
 - Provider-agnostic embeddings (today Vertex-only) — tracked as a follow-up so the
   Brain is not irreplaceably bound to one provider.

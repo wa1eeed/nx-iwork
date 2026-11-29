@@ -58,6 +58,13 @@ No vanity state: empty rooms aren't drawn, and an employee with no recent
 activity reads "Idle". Complements the `/command` radar (a single orbital cockpit)
 with a spatial, department-grouped view; both reuse the same live agent data.
 
+**Company Brain (`/knowledge`)** — the structured organizational knowledge the
+workforce answers from (`components/dashboard/company-brain-manager.tsx` +
+`lib/actions/company-brain.ts`, over `lib/knowledge/`). Added as a card on the
+existing Knowledge page (no new sidebar item): add/edit/search knowledge, **review
+and approve/reject agent-proposed items**, with scope/source/classification/version
+badges and indexing status. See `docs/COMPANY_BRAIN.md`.
+
 **Agent Inbox (`/inbox`)** — the unified "what needs you" (`lib/inbox/items.ts`):
 aggregates pending **approvals** (Approval), pending **hires** (JobProposal DRAFT),
 and **deliverables awaiting review** (AgentOutput READY) into one actionable list,

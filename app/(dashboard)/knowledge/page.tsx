@@ -1,11 +1,15 @@
-import { getTranslations } from 'next-intl/server';
+import { getTranslations, getLocale } from 'next-intl/server';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
+import { isEmbeddingsConfigured } from '@/lib/ai/embeddings';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FaqManager } from '@/components/dashboard/faq-manager';
 import { TriggerManager } from '@/components/dashboard/trigger-manager';
 import { KnowledgeTabs } from '@/components/dashboard/knowledge-tabs';
+import { CompanyBrainManager, type KnowledgeRow } from '@/components/dashboard/company-brain-manager';
+
+export const dynamic = 'force-dynamic';
 
 // Two pillars that make agents smarter and proactive:
 //  - FAQ: structured knowledge the agents read (search_faq)
@@ -15,7 +19,8 @@ export default async function KnowledgePage() {
   const session = await auth();
   const companyId = session?.user?.id ? await getUserCompany(session.user.id) : null;
 
-  const [faqs, triggers, agents] = companyId
+  const en = (await getLocale()) === 'en';
+  const [faqs, triggers, agents, knowledgeItems, departments, indexedRows] = companyId
     ? await Promise.all([
         db.faqItem.findMany({
           where: { companyId },
@@ -39,8 +44,34 @@ export default async function KnowledgePage() {
           orderBy: { name: 'asc' },
           select: { id: true, name: true },
         }),
+        // Company Brain: active items (verified + awaiting-review), newest first.
+        db.knowledgeItem.findMany({
+          where: { companyId, status: 'ACTIVE' },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          select: {
+            id: true, title: true, content: true, scope: true, category: true,
+            source: true, classification: true, verification: true, status: true, version: true,
+            department: { select: { name: true } },
+          },
+        }),
+        db.department.findMany({
+          where: { companyId },
+          orderBy: { name: 'asc' },
+          select: { id: true, name: true },
+        }),
+        // Which items are semantically indexed (embedding present).
+        db.$queryRaw<{ id: string }[]>`SELECT id FROM "KnowledgeItem" WHERE "companyId" = ${companyId} AND "embedding" IS NOT NULL`,
       ])
-    : [[], [], []];
+    : [[], [], [], [], [], []];
+
+  const indexed = new Set((indexedRows as { id: string }[]).map((r) => r.id));
+  const brainRows: KnowledgeRow[] = (knowledgeItems as typeof knowledgeItems).map((k) => ({
+    id: k.id, title: k.title, content: k.content, scope: k.scope,
+    departmentName: k.department?.name ?? null, category: k.category,
+    source: k.source, classification: k.classification, verification: k.verification,
+    status: k.status, version: k.version, indexed: indexed.has(k.id),
+  }));
 
   return (
     <div className="space-y-6">
@@ -50,6 +81,24 @@ export default async function KnowledgePage() {
       </div>
 
       <KnowledgeTabs />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{en ? 'Company Brain' : 'دماغ الشركة'}</CardTitle>
+          <CardDescription>
+            {en
+              ? 'The approved organizational knowledge your AI employees answer from — with source, scope, classification and version.'
+              : 'المعرفة المؤسسية المعتمدة التي يستند إليها موظفوك الرقميون — بمصدرها ونطاقها وسرّيتها وإصدارها.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CompanyBrainManager
+            items={brainRows}
+            departments={departments as { id: string; name: string }[]}
+            embeddingsOn={isEmbeddingsConfigured()}
+          />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

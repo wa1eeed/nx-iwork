@@ -55,6 +55,12 @@ platform. Branch only — `main` untouched, not deployed.
   AgentMemory without duplication. Verified live: Sara M. answered a seeded Company
   Brain canary + return policy; cross-department / cross-tenant / customer-audience
   isolation all return nothing.
+- **Company Brain management UI** on `/knowledge` (`lib/actions/company-brain.ts` +
+  `company-brain-manager.tsx`): add knowledge, **review agent-proposed items**
+  (Approve → authoritative / Reject), edit as a new superseding version, archive,
+  delete, search — with scope/source/classification/version badges and an indexing
+  banner. Verified live: an Approve promoted an agent-proposed item to
+  OWNER_APPROVED.
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox
