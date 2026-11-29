@@ -18,7 +18,30 @@ import { assertPublicHttpUrl } from '@/lib/net/ssrf';
 
 const TIMEOUT_MS = 15_000;
 const MAX_TEXT = 6000;
+const MAX_BYTES = 2_000_000; // hard response-size cap (streamed, not just a slice)
 const MAX_REDIRECTS = 3;
+
+/** Read a response body up to MAX_BYTES, cancelling the stream once exceeded — a
+ *  real content-size limit (not an unbounded res.text() then slice). */
+async function readCapped(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return (await res.text()).slice(0, MAX_BYTES);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      total += value.length;
+      if (total > MAX_BYTES) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(chunks.map((c) => Buffer.from(c))).subarray(0, MAX_BYTES));
+}
 const UA = 'BznssResearchBot/1.0 (+https://bznss.ai/bot)';
 
 export class ResearchError extends Error {
@@ -81,7 +104,7 @@ export async function webFetch(rawUrl: string): Promise<FetchResult> {
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
     if (!/text\/html|text\/plain|xml|json/.test(ct)) throw new ResearchError('unsupported_content_type', ct);
 
-    const raw = await res.text();
+    const raw = await readCapped(res);
     const isHtml = /html|xml/.test(ct);
     const title = isHtml ? (raw.match(/<title[^>]*>([\s\S]{1,300}?)<\/title>/i)?.[1]?.trim() ?? null) : null;
     const text = isHtml ? extractText(raw) : decodeEntities(raw).trim();

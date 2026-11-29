@@ -66,6 +66,7 @@ const TOOL_META: Record<string, ToolMeta> = {
   create_record: { sideEffect: "write" },
   update_record: { sideEffect: "write" },
   create_output: { sideEffect: "write" },
+  save_research_report: { sideEffect: "write" },
   save_memory: { sideEffect: "write" },
   delegate_to_agent: { sideEffect: "write" },
   // Drafting a Job Proposal is NOT sensitive — it has no real side effect; the

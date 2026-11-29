@@ -505,7 +505,7 @@ export const AGENT_TOOLS: AiTool[] = [
       'find_customer, list_customers, create_lead, update_lead, create_order, search_catalog, ' +
       'check_availability, list_open_slots, list_bookings, create_booking, update_booking, set_booking_staff, ' +
       'search_faq, create_task, update_task_status, create_output, delegate_to_agent, request_approval, ' +
-      'query_records, create_record, update_record, save_memory, web_search, web_fetch, use_mcp. ' +
+      'query_records, create_record, update_record, save_memory, web_search, web_fetch, save_research_report, use_mcp. ' +
       'اترك permissions فارغة لاستخدام صلاحيات افتراضية مناسبة لنوعه. model: "fast" (سريع/اقتصادي، الافتراضي) أو "smart" (أقوى للتحليل). department اختياري (اسم القسم).',
     parameters: {
       type: 'object',
@@ -563,6 +563,27 @@ export const AGENT_TOOLS: AiTool[] = [
       type: 'object',
       properties: { url: { type: 'string', description: 'رابط الصفحة العامة (http/https)' } },
       required: ['url'],
+    },
+  },
+  {
+    name: 'save_research_report',
+    description:
+      'احفظ تقرير بحث موثّقاً بالمصادر كمُخرَج دائم يراه المالك في مساحة التقارير — بعد البحث بـweb_search/web_fetch وتحليل المصادر. ' +
+      'مرّر العنوان (title)، نص التقرير والاستنتاجات (summary)، أبرز النتائج/الفرص (findings)، والمصادر (sources: قائمة {url, title, retrievedAt}) التي اعتمدت عليها فعلاً. ' +
+      'اربط استنتاجاتك بالأدلة من هذه المصادر، ولا تختلق مصادر لم تطّلع عليها.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'عنوان التقرير' },
+        summary: { type: 'string', description: 'نص التقرير والاستنتاجات' },
+        findings: { type: 'array', items: { type: 'string' }, description: 'أبرز النتائج أو الفرص' },
+        sources: {
+          type: 'array',
+          items: { type: 'object', properties: { url: { type: 'string' }, title: { type: 'string' }, retrievedAt: { type: 'string' } } },
+          description: 'المصادر وتاريخ استرجاعها (التي اطّلعت عليها فعلاً)',
+        },
+      },
+      required: ['title', 'summary'],
     },
   },
   {
@@ -818,6 +839,15 @@ const proposeHireArgs = z.object({
 });
 const webFetchArgs = z.object({ url: z.string().trim().url().max(2000) });
 const webSearchArgs = z.object({ query: z.string().trim().min(2).max(300) });
+const saveResearchReportArgs = z.object({
+  title: z.string().trim().min(1).max(300),
+  summary: z.string().trim().min(1).max(20_000),
+  findings: z.array(z.string().trim().max(600)).max(25).optional(),
+  sources: z
+    .array(z.object({ url: z.string().trim().url().max(2000), title: z.string().trim().max(300).optional(), retrievedAt: z.string().trim().max(40).optional() }))
+    .max(40)
+    .optional(),
+});
 
 // Resolve a department by (fuzzy) name for a new hire, creating it if missing;
 // with no name, reuse the oldest department or create a generic one. Every agent
@@ -2178,6 +2208,27 @@ export async function executeTool(
           const code = e instanceof ResearchError ? e.code : 'fetch_failed';
           return fail(`تعذّر جلب الصفحة (${code}). تأكّد أن الرابط عام (http/https) وصحيح وغير داخلي.`);
         }
+      }
+
+      case 'save_research_report': {
+        const args = saveResearchReportArgs.parse(rawArgs);
+        const sources = (args.sources ?? []).map((s) => ({ url: s.url, title: s.title ?? null, retrievedAt: s.retrievedAt ?? new Date().toISOString() }));
+        const output = await db.agentOutput.create({
+          data: {
+            companyId: ctx.companyId,
+            agentId: ctx.agentId,
+            type: 'REPORT' as AgentOutputType,
+            status: 'READY' as AgentOutputStatus,
+            title: args.title,
+            body: args.summary,
+            metadata: { kind: 'research', findings: args.findings ?? [], sources } as Prisma.InputJsonValue,
+          },
+          select: { id: true, title: true },
+        });
+        await db.timelineEvent
+          .create({ data: { companyId: ctx.companyId, agentId: ctx.agentId, type: 'OUTPUT_DELIVERED', title: 'تسليم تقرير بحث', description: args.title.slice(0, 140) } })
+          .catch(() => {});
+        return ok({ outputId: output.id, title: output.title, sources: sources.length, message: `حُفِظ تقرير «${output.title}» بـ${sources.length} مصدراً في مساحة التقارير.` });
       }
 
       case 'propose_hire': {
