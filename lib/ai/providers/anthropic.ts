@@ -51,13 +51,17 @@ export function createAnthropicProvider(apiKey: string): AiProvider {
     async complete(req: AiCompletionRequest): Promise<AiCompletion> {
       const model = req.model ?? resolveModel('anthropic', req.tier);
 
+      // `temperature` is DEPRECATED (rejected with a 400) on the Claude 5 family
+      // — omit it there; older models still accept it.
+      const supportsTemperature = !/claude-(opus|sonnet|haiku|fable)-5/.test(model);
+
       const body: Record<string, unknown> = {
         model,
         max_tokens: req.maxTokens ?? 4096,
-        temperature: req.temperature ?? 0.7,
         system: req.system,
         messages: toAnthropicMessages(req.messages),
       };
+      if (supportsTemperature) body.temperature = req.temperature ?? 0.7;
       if (req.tools?.length) {
         body.tools = req.tools.map((t) => ({
           name: t.name,
