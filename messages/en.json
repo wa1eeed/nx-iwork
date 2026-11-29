@@ -1626,6 +1626,7 @@
       "settings": "Platform",
       "models": "Models",
       "providers": "AI providers",
+      "search": "Search providers",
       "pricing": "Pricing"
     },
     "plans": {

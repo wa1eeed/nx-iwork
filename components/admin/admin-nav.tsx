@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { LayoutDashboard, Building2, Store, HardDrive, SlidersHorizontal, Cpu, KeyRound, CircleDollarSign, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Building2, Store, HardDrive, SlidersHorizontal, Cpu, KeyRound, CircleDollarSign, Search, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Shared by the desktop sidebar (AdminNav) and the phone-only strip (AdminMobileNav).
@@ -13,6 +13,7 @@ export const ADMIN_NAV_ITEMS: { href: string; key: string; icon: LucideIcon; exa
   { href: '/admin/services', key: 'services', icon: Store },
   { href: '/admin/models', key: 'models', icon: Cpu },
   { href: '/admin/providers', key: 'providers', icon: KeyRound },
+  { href: '/admin/search', key: 'search', icon: Search },
   { href: '/admin/pricing', key: 'pricing', icon: CircleDollarSign },
   { href: '/admin/plans', key: 'plans', icon: HardDrive },
   { href: '/admin/settings', key: 'settings', icon: SlidersHorizontal },

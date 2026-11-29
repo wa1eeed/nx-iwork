@@ -2137,20 +2137,26 @@ export async function executeTool(
 
       case 'web_search': {
         const args = webSearchArgs.parse(rawArgs);
-        const { webSearch, ResearchError } = await import('./web-research');
-        try {
-          const hits = await webSearch(args.query);
-          await db.timelineEvent
-            .create({ data: { companyId: ctx.companyId, agentId: ctx.agentId, type: 'AGENT_MESSAGE', title: 'بحث في الويب', description: args.query.slice(0, 140) } })
-            .catch(() => {});
-          return ok({ query: args.query, results: hits, note: 'نتائج من مصادر خارجية — افتح الرابط بأداة web_fetch للتحقق قبل الاعتماد.' });
-        } catch (e) {
-          const code = e instanceof ResearchError ? e.code : 'error';
-          if (code === 'search_unavailable' || code === 'search_provider_error' || code === 'no_results') {
-            return fail('قدرة البحث في الويب غير متوفرة حالياً: لا يوجد مزوّد بحث متصل (web_search يحتاج مفتاح مزوّد بحث). أبلغ المالك بذلك، واستخدم web_fetch لقراءة رابط محدّد إن توفّر.');
+        const { searchGateway } = await import('@/lib/search/gateway');
+        const out = await searchGateway({ companyId: ctx.companyId, agentId: ctx.agentId, query: args.query, opts: { maxResults: 8 } });
+        if (!out.ok) {
+          if (out.reason === 'no_provider') {
+            return fail('البحث في الويب غير مفعّل: لا يوجد مزوّد بحث متصل. أبلغ المالك بربط مزوّد بحث (Tavily أو Brave) من لوحة الأدمن. يمكنك استخدام web_fetch لقراءة رابط محدّد إن توفّر.');
           }
-          return fail(`تعذّر البحث (${code}).`);
+          if (out.reason === 'no_budget' || out.reason === 'budget_exhausted') {
+            return fail('تعذّر البحث: لا تتوفّر ميزانية كافية (fail-closed). أبلغ المالك.');
+          }
+          return fail(`تعذّر البحث من المزوّد (${out.detail ?? 'error'}).`);
         }
+        await db.timelineEvent
+          .create({ data: { companyId: ctx.companyId, agentId: ctx.agentId, type: 'AGENT_MESSAGE', title: 'بحث في الويب', description: `${args.query.slice(0, 120)} · ${out.provider}` } })
+          .catch(() => {});
+        return ok({
+          query: args.query,
+          provider: out.provider,
+          results: out.results,
+          note: 'نتائج من مصادر خارجية عبر مزوّد بحث — افتح الرابط بأداة web_fetch للتحقق قبل الاعتماد، واذكر المصدر.',
+        });
       }
 
       case 'web_fetch': {

@@ -117,6 +117,36 @@ export async function listProviderCredentials(): Promise<ProviderCredentialView[
   });
 }
 
+// Search providers reuse the SAME encrypted credential store (no duplicate system)
+// — just a different set of provider ids. SEARCH_API_KEY env is bootstrap only.
+export const SEARCH_PROVIDER_IDS = ['tavily', 'brave', 'exa'] as const;
+
+export async function listSearchCredentials(): Promise<ProviderCredentialView[]> {
+  const rows = await db.providerCredential.findMany({
+    where: { provider: { in: SEARCH_PROVIDER_IDS as unknown as string[] } },
+    select: { provider: true, enabled: true, label: true, lastTestedAt: true, lastTestOk: true, apiKeyEnc: true },
+  });
+  const byProvider = new Map(rows.map((r) => [r.provider, r]));
+  const envProvider = process.env.SEARCH_PROVIDER ?? 'tavily';
+  return SEARCH_PROVIDER_IDS.map((provider) => {
+    const r = byProvider.get(provider);
+    let keyHint: string | null = null;
+    if (r?.apiKeyEnc) {
+      try { keyHint = maskKey(decrypt(r.apiKeyEnc)); } catch { keyHint = '••••'; }
+    }
+    return {
+      provider,
+      enabled: r?.enabled ?? false,
+      label: r?.label ?? null,
+      configured: !!r,
+      envFallback: envProvider === provider && !!process.env.SEARCH_API_KEY,
+      lastTestedAt: r?.lastTestedAt ?? null,
+      lastTestOk: r?.lastTestOk ?? null,
+      keyHint,
+    };
+  });
+}
+
 /** Providers that can actually run a call NOW: an enabled DB key, or an env/ADC
  *  fallback. Used by the agent model picker so it offers models for every
  *  connected vendor (not just the company's default provider). */
