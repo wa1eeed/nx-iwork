@@ -33,7 +33,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { formatDateTime } from '@/lib/format';
 import { feedback } from '@/lib/ui/feedback';
-import { createTask, deleteTask } from '@/lib/actions/tasks';
+import { createTask, deleteTask, cancelTaskAction } from '@/lib/actions/tasks';
 import { cn } from '@/lib/utils';
 
 export interface AgentOption {
@@ -55,6 +55,8 @@ export interface TaskRow {
   startedAt: string | null;
   completedAt: string | null;
   dueAt: string | null;
+  lastError: string | null;
+  maxAttempts: number;
   dependsOn: { title: string; status: string }[];
 }
 
@@ -94,6 +96,8 @@ const STATUS: Record<string, { cls: string; dot: string; icon: typeof Clock }> =
 
 // Statuses a task can be (re)started from — mirrors the claim guard in task.ts.
 const RUNNABLE = new Set(['PENDING', 'FAILED', 'BLOCKED', 'DONE']);
+// Statuses a task can still be cancelled from (durable execution).
+const CANCELABLE = new Set(['PENDING', 'WORKING', 'BLOCKED']);
 
 function StatusPill({ status }: { status: string }) {
   const t = useTranslations('pages.agentWork');
@@ -321,6 +325,22 @@ function TaskCard({ task }: { task: TaskRow }) {
   const [open, setOpen] = useState(false);
   const [running, startRun] = useTransition();
   const [removing, startRemove] = useTransition();
+  const [cancelling, startCancel] = useTransition();
+
+  const en = locale === 'en';
+  const cancel = () => {
+    startCancel(async () => {
+      const res = await cancelTaskAction(task.id);
+      if (res.ok) {
+        toast.success(
+          res.state === 'cancel_requested'
+            ? en ? 'Cancellation requested — the task will stop.' : 'طُلب الإلغاء — ستتوقّف المهمة.'
+            : en ? 'Task cancelled.' : 'أُلغيت المهمة.',
+        );
+        router.refresh();
+      } else toast.error(en ? 'Could not cancel.' : 'تعذّر الإلغاء.');
+    });
+  };
 
   const runNow = () => {
     startRun(async () => {
@@ -376,6 +396,21 @@ function TaskCard({ task }: { task: TaskRow }) {
                 ))}
               </p>
             )}
+            {/* Durable execution: scheduled retry (after a transient failure) or
+                the dead-letter reason, so the owner sees why a task is waiting. */}
+            {task.status === 'PENDING' && task.attempts > 0 && task.dueAt && new Date(task.dueAt).getTime() > Date.now() && (
+              <p className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+                <Repeat className="size-3" />
+                {en
+                  ? `Retry ${task.attempts}/${task.maxAttempts} scheduled · ${formatDateTime(task.dueAt, locale)}`
+                  : `إعادة المحاولة ${task.attempts}/${task.maxAttempts} · ${formatDateTime(task.dueAt, locale)}`}
+              </p>
+            )}
+            {task.status === 'FAILED' && task.lastError && (
+              <p className="line-clamp-1 text-[11px] text-destructive" title={task.lastError}>
+                {en ? 'Failed' : 'فشل'}: {task.lastError}
+              </p>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
@@ -393,6 +428,19 @@ function TaskCard({ task }: { task: TaskRow }) {
                 {t('details')}
                 <ChevronDown className={cn('size-3 transition-transform', open && 'rotate-180')} />
               </button>
+            )}
+            {CANCELABLE.has(task.status) && (
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={cancel}
+                disabled={cancelling}
+                className="size-8 text-muted-foreground hover:text-foreground"
+                aria-label={en ? 'Cancel task' : 'إلغاء المهمة'}
+                title={en ? 'Cancel task' : 'إلغاء المهمة'}
+              >
+                {cancelling ? <Loader2 className="size-4 animate-spin" /> : <Ban className="size-4" />}
+              </Button>
             )}
             <Button
               size="icon"

@@ -60,6 +60,8 @@ export default async function AgentWorkPage() {
             startedAt: true,
             completedAt: true,
             dueAt: true,
+            lastError: true,
+            maxAttempts: true,
             agent: { select: { id: true, name: true } },
             _count: { select: { attempts: true } },
           },
@@ -196,6 +198,8 @@ export default async function AgentWorkPage() {
           startedAt: tk.startedAt?.toISOString() ?? null,
           completedAt: tk.completedAt?.toISOString() ?? null,
           dueAt: tk.dueAt?.toISOString() ?? null,
+          lastError: tk.lastError,
+          maxAttempts: tk.maxAttempts,
           dependsOn: tk.dependsOn.flatMap((id) => {
             const d = depMap.get(id);
             return d ? [{ title: d.title, status: d.status as string }] : [];

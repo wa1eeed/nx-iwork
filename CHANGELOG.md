@@ -90,6 +90,17 @@ platform. Branch only — `main` untouched, not deployed.
   the exact expected format (3 lines + 3 hashtags), and self-validated against the
   rules. (Tool Registry, marketplace, per-skill knowledge pinning deferred —
   Master Vision §13.)
+- **Durable execution & recovery** (`lib/agent/durable.ts`,
+  `docs/DURABLE_EXECUTION.md`): a task failure no longer goes straight to FAILED.
+  Errors are classified (retryable vs terminal); a retryable failure **re-queues
+  with exponential backoff** (30s · 2m · 8m · cap 30m, via `dueAt`) until
+  `maxAttempts`, then **dead-letters** (FAILED + `lastError`). **Cooperative
+  cancellation** (`cancelTask`): a non-running task cancels immediately, a WORKING
+  task finalizes CANCELLED before committing (never records a half-done run as
+  DONE). Crash recovery (`runReapStuckTasks`) reuses the same policy. Built on the
+  existing Postgres task infra — no external queue. `/agent-work` shows
+  retry/dead-letter state + a Cancel button. Verified via real-code eval + live
+  cancel. (Step-level durability deferred — Master Vision §11.)
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

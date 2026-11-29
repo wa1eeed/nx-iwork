@@ -96,6 +96,11 @@ agent runtime)** — never by hiding a button or a page.
   point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
   knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
   content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
+- **Durable execution** — `lib/agent/durable.ts` (error classification,
+  retry-with-backoff, dead-letter, cooperative cancellation) + `task.ts` (atomic
+  claim) + `scheduler.ts runReapStuckTasks` (crash recovery). On the existing
+  Postgres task infra — no external queue. Side effects stay idempotent via
+  `lib/runtime/idempotency.ts`. See `docs/DURABLE_EXECUTION.md`.
 - **Skills Engine** — `Skill`/`AgentSkill` + `skillPromptBlock`/`skillToolIds`
   (`lib/agent/core.ts`), authored via `lib/actions/skills.ts`. A skill is a
   structured procedure (steps + expected output + validation + version + tool

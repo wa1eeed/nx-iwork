@@ -921,9 +921,17 @@ model Task {
 
   // Execution
   startedAt   DateTime?
-  dueAt       DateTime?
+  dueAt       DateTime? // also reused as the retry backoff gate (next-attempt time)
   completedAt DateTime?
   result      String?   @db.Text
+
+  // Durable execution (lib/agent/durable.ts): a retryable failure re-queues the
+  // task with an exponential backoff (dueAt) until maxAttempts, then dead-letters
+  // (FAILED). cancelRequested is cooperative cancellation for an in-flight task —
+  // the runner checks it before committing a result and finalizes as CANCELLED.
+  maxAttempts     Int     @default(3)
+  cancelRequested Boolean @default(false)
+  lastError       String? @db.Text // the most recent failure reason (surfaced in UI)
 
   // Hierarchy
   parentTaskId String?

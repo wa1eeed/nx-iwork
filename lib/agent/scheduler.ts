@@ -11,6 +11,7 @@
 
 import { db } from '@/lib/db';
 import { runAgentTask } from './task';
+import { backoffMs } from './durable';
 import { computeNextRun } from './schedule-time';
 import { sendBookingReminder } from '@/lib/notifications/booking-emails';
 
@@ -97,30 +98,45 @@ export async function runDueReminders(
 export async function runReapStuckTasks(
   now: Date = new Date(),
   timeoutMs = 15 * 60_000,
-  maxAttempts = 3
 ): Promise<{ reaped: number; failed: number }> {
   const cutoff = new Date(now.getTime() - timeoutMs);
   const stuck = await db.task.findMany({
     where: { status: 'WORKING', startedAt: { lt: cutoff } },
-    select: { id: true, triggerType: true, _count: { select: { attempts: true } } },
+    select: { id: true, triggerType: true, maxAttempts: true, companyId: true, agentId: true, title: true, _count: { select: { attempts: true } } },
     take: 100,
   });
 
   let reaped = 0;
   let failed = 0;
   for (const t of stuck) {
+    // Mark the crashed attempt as failed so the attempt ledger is accurate.
+    await db.taskAttempt.updateMany({
+      where: { taskId: t.id, status: 'RUNNING' },
+      data: { status: 'FAILED', endedAt: now, errorReason: 'interrupted (worker/server restart)', errorType: 'TIMEOUT', retryable: true },
+    });
+
     // Only event/tool tasks auto-retry; a crashed scheduled/manual run is failed
     // (visible, re-runnable by hand) — its next schedule occurrence fires normally.
     const retryable =
-      (t.triggerType === 'EVENT' || t.triggerType === 'AGENT_TOOL') && t._count.attempts < maxAttempts;
+      (t.triggerType === 'EVENT' || t.triggerType === 'AGENT_TOOL') && t._count.attempts < t.maxAttempts;
     if (retryable) {
-      await db.task.update({ where: { id: t.id }, data: { status: 'PENDING', progress: 0 } });
+      // Recover with the same backoff policy as a normal failure.
+      const dueAt = new Date(now.getTime() + backoffMs(t._count.attempts));
+      await db.task.update({
+        where: { id: t.id },
+        data: { status: 'PENDING', progress: 0, startedAt: null, dueAt, lastError: 'توقّفت أثناء التنفيذ — إعادة محاولة.' },
+      });
       reaped += 1;
     } else {
       await db.task.update({
         where: { id: t.id },
-        data: { status: 'FAILED', notes: 'توقّفت أثناء التنفيذ (على الأرجح إعادة تشغيل الخادم).' },
+        data: { status: 'FAILED', notes: 'توقّفت أثناء التنفيذ (على الأرجح إعادة تشغيل الخادم).', lastError: 'interrupted; attempts exhausted' },
       });
+      if (t.agentId) {
+        await db.timelineEvent
+          .create({ data: { companyId: t.companyId, agentId: t.agentId, type: 'TASK_FAILED', title: `توقّفت مهمة ${t.title}`, description: 'توقّفت أثناء التنفيذ ونفدت المحاولات.' } })
+          .catch(() => {});
+      }
       failed += 1;
     }
   }

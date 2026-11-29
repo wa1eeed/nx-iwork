@@ -14,6 +14,7 @@ import { buildSystemPrompt, resolveGuardrails } from './prompt';
 import { loadAgentWithContext, runToolLoop, agentModelId, skillPromptBlock, skillToolIds } from './core';
 import { getMcpToolsForCompany } from '@/lib/mcp/registry';
 import { recallMemoryBlock, rememberWork } from './memory';
+import { handleTaskFailure, isCancelRequested } from './durable';
 import { getToolsForAgent } from './tools';
 import { requirePaidBilling } from '@/lib/billing/paid-guard';
 import type { MeterConfig } from '@/lib/billing/metered-complete';
@@ -32,6 +33,8 @@ export type RunTaskResult =
         | 'billing_limit'
         | 'billing_blocked'
         | 'already_running'
+        | 'retry_scheduled'
+        | 'cancelled'
         | 'provider_error';
       message?: string;
     };
@@ -55,7 +58,7 @@ export async function runAgentTask(
 ): Promise<RunTaskResult> {
   const task = await db.task.findFirst({
     where: { id: taskId, companyId },
-    select: { id: true, agentId: true, title: true, description: true, status: true },
+    select: { id: true, agentId: true, title: true, description: true, status: true, maxAttempts: true },
   });
   if (!task) return { ok: false, reason: 'task_not_found' };
   if (!task.agentId) return { ok: false, reason: 'no_agent' };
@@ -159,6 +162,20 @@ export async function runAgentTask(
     });
 
     const endedAt = new Date();
+
+    // Cooperative cancellation: if the owner cancelled while this was running,
+    // finalize as CANCELLED instead of DONE — the in-flight result is discarded so
+    // a cancelled run is never recorded as completed.
+    if (await isCancelRequested(taskId)) {
+      await db.$transaction([
+        db.task.update({ where: { id: taskId }, data: { status: 'CANCELLED', progress: 0, notes: 'أُلغيت أثناء التنفيذ.' } }),
+        db.taskAttempt.updateMany({ where: { taskId, attemptNumber }, data: { status: 'CANCELLED', endedAt, tokensUsed } }),
+      ]);
+      await chargeTokens(companyId, tokensUsed);
+      await chargeAgentTokens(agent.id, tokensUsed);
+      return { ok: false, reason: 'cancelled' };
+    }
+
     await db.$transaction([
       db.task.update({
         where: { id: taskId },
@@ -212,36 +229,24 @@ export async function runAgentTask(
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unknown';
     console.error('runAgentTask failed', { taskId, companyId, err });
-    const endedAt = new Date();
-    await db.$transaction([
-      db.task.update({
-        where: { id: taskId },
-        data: { status: 'FAILED', notes: message.slice(0, 500) },
-      }),
-      db.taskAttempt.updateMany({
-        where: { taskId, attemptNumber },
-        data: {
-          status: 'FAILED',
-          endedAt,
-          errorReason: message.slice(0, 500),
-          errorType: 'PROVIDER_ERROR',
-        },
-      }),
-      db.agent.update({
-        where: { id: agent.id },
-        data: { tasksFailed: { increment: 1 } },
-      }),
-      db.timelineEvent.create({
-        data: {
-          companyId,
-          agentId: agent.id,
-          type: 'TASK_FAILED',
-          title: `فشلت مهمة ${task.title}`,
-          description: message.slice(0, 500),
-        },
-      }),
-    ]);
 
-    return { ok: false, reason: 'provider_error', message };
+    // Durable retry policy: re-queue with exponential backoff while retryable and
+    // attempts remain, else dead-letter (FAILED). Records the attempt outcome and
+    // emits the right timeline event.
+    const result = await handleTaskFailure({
+      taskId,
+      companyId,
+      agentId: agent.id,
+      taskTitle: task.title,
+      attemptNumber,
+      maxAttempts: task.maxAttempts,
+      error: err,
+    });
+
+    return {
+      ok: false,
+      reason: result.outcome === 'retry' ? 'retry_scheduled' : 'provider_error',
+      message,
+    };
   }
 }

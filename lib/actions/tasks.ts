@@ -6,6 +6,7 @@ import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
 import { taskSchema, type TaskInput } from '@/lib/validators/tasks';
+import { cancelTask, type CancelState } from '@/lib/agent/durable';
 
 export type TaskActionResult =
   | { ok: true; id: string }
@@ -15,6 +16,17 @@ async function companyId(): Promise<string | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
   return getUserCompany(session.user.id);
+}
+
+// Cooperative cancellation (durable execution): a non-running task is cancelled
+// immediately; a WORKING task is asked to stop and the runner finalizes it.
+export async function cancelTaskAction(id: string): Promise<{ ok: boolean; state?: CancelState }> {
+  const cid = await companyId();
+  if (!cid) return { ok: false };
+  const state = await cancelTask(id, cid);
+  if (state === 'not_found') return { ok: false, state };
+  revalidatePath('/agent-work');
+  return { ok: true, state };
 }
 
 export async function createTask(raw: TaskInput): Promise<TaskActionResult> {
