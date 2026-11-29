@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { LayoutDashboard, Building2, Store, HardDrive, SlidersHorizontal, Cpu, KeyRound, CircleDollarSign, Search, Brain, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Building2, Store, HardDrive, SlidersHorizontal, Cpu, KeyRound, CircleDollarSign, Search, Brain, Wrench, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type AdminNavItem = { href: string; key: string; icon: LucideIcon; exact?: boolean };
@@ -26,6 +26,7 @@ export const ADMIN_NAV_SECTIONS: { sectionKey: string; items: AdminNavItem[] }[]
       { href: '/admin/models', key: 'models', icon: Cpu },
       { href: '/admin/providers', key: 'providers', icon: KeyRound },
       { href: '/admin/knowledge', key: 'knowledge', icon: Brain },
+      { href: '/admin/tools', key: 'tools', icon: Wrench },
     ],
   },
   {

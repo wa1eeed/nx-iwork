@@ -1632,6 +1632,7 @@
       "models": "Models",
       "providers": "AI providers",
       "knowledge": "Knowledge & Embeddings",
+      "tools": "Tool Registry",
       "search": "Search providers",
       "pricing": "Pricing",
       "sections": {

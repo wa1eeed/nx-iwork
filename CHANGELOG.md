@@ -148,6 +148,19 @@ platform. Branch only — `main` untouched, not deployed.
   9 agents → `requireSeat` threw (Acceptance G); a non-superuser role with the wrong
   tenant pinned saw **0** KnowledgeItem rows (Acceptance J). (Caveat: superusers
   bypass RLS — the deployed app must run under a restricted DB role; tracked.)
+- **Central Tool Registry** (`lib/agent/tool-registry.ts`, `docs/TOOL_REGISTRY.md`,
+  Master Vision §13): a single read surface for every built-in tool's contract —
+  **assembled** from the authoritative sources (schema from AGENT_TOOLS,
+  classification from tool-policy, gate from tools.ts, grouping from tool-labels),
+  never re-declared, plus the §13 metadata (version, risk, data classification,
+  approval, autonomy, timeout, retry, idempotency, cost, verification, evidence,
+  audit, integration deps, entitlement). Definition is separate from execution; no
+  tool bypasses the gateway. **Capability discovery** (`tool-discovery.ts`) returns
+  each tool's real per-company status (ready / module-off / integration-missing /
+  entitlement-limited / privileged) so nothing is shown ready just for being in the
+  catalog. New read-only **Super-Admin `/admin/tools`** catalog. Verified: 34/34
+  tools, 0 classification mismatches vs tool-policy (single source), discovery gates
+  applied, admin page live.
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

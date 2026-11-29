@@ -21,7 +21,7 @@ Source of truth: `components/admin/admin-nav.tsx` (`ADMIN_NAV_SECTIONS`). Labels
 |---|---|---|
 | **Overview** | `/admin` | Platform overview (tenants, usage, health). |
 | **Tenants** | `/admin/companies` | Tenant & user management, lifecycle, limits. |
-| **AI Gateway** | `/admin/models`, `/admin/providers`, `/admin/knowledge` | Model registry + encrypted AI-provider credentials, connection test, routing; platform-wide Company Brain / embedding health (`lib/admin/knowledge-stats.ts`). |
+| **AI Gateway** | `/admin/models`, `/admin/providers`, `/admin/knowledge`, `/admin/tools` | Model registry + encrypted AI-provider credentials, connection test, routing; platform-wide Company Brain / embedding health; the Central Tool Registry catalog (`lib/agent/tool-registry.ts`, read-only). |
 | **Integrations** | `/admin/search` | External-service providers via the Integration Gateway (search now; MCP/comms later merge here). |
 | **Commerce & FinOps** | `/admin/pricing`, `/admin/plans`, `/admin/services` | Versioned pricing/FinOps, plans & storage (→ Entitlement Engine), service marketplace. |
 | **Platform** | `/admin/settings` | Platform-wide settings & operations. |

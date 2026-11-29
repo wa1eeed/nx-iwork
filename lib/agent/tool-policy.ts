@@ -89,6 +89,14 @@ function toolMeta(name: string): ToolMeta {
   return TOOL_META[name] ?? { sideEffect: "write", sensitive: true }; // unknown → conservative
 }
 
+// Public accessor — the single authority for a tool's side-effect + sensitivity
+// classification. The Tool Registry reads this (it does not re-declare it), so
+// there is one source of truth for policy classification.
+export type { ToolMeta };
+export function classifyTool(name: string): ToolMeta {
+  return toolMeta(name);
+}
+
 // Which side-effect classes a surface may perform at all (a coarse backstop on
 // top of the existing name-based allow-lists like PUBLIC_ALLOWLIST).
 function allowedSideEffects(surface: Surface | undefined): SideEffectClass[] {

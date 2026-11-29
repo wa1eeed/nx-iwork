@@ -83,6 +83,12 @@ agent runtime)** — never by hiding a button or a page.
 - **AI Gateway** — `lib/ai/` (`getProviderForModel`, `AiProvider` abstraction,
   `provider-credentials.ts`). Providers: anthropic/openai/google/vertex. Keys are
   Super-Admin managed (`ProviderCredential`, encrypted) → env bootstrap.
+- **Tool Registry** — `lib/agent/tool-registry.ts`: the single read surface for a
+  tool's full contract, ASSEMBLED from the authoritative sources (AGENT_TOOLS
+  schema, `tool-policy` classification, `moduleGateFor` gate, `tool-labels`
+  grouping) — never re-declared. `lib/agent/tool-discovery.ts` gives per-company
+  tool status. Definition ≠ execution (handler = `executeTool`, gated). See
+  `docs/TOOL_REGISTRY.md`.
 - **Agent runtime** — `lib/agent/core.ts` (`runToolLoop` / `runToolLoopStream`):
   Policy Gate → idempotency claim → `executeTool` → verify → settle. Tools live in
   `lib/agent/tools.ts` behind the single `executeTool` switch.

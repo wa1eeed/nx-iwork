@@ -55,6 +55,17 @@ const OBJECT_TOOLS = new Set(['list_object_types', 'query_records', 'create_reco
 // does; the owner may also grant them to another internal agent from the matrix).
 const PRIVILEGED_TOOLS = new Set(['create_agent', 'configure_agent', 'list_agents', 'propose_hire']);
 
+// The module/privilege gate for a tool, for the Tool Registry (single source of
+// truth — reads these same sets the runtime filters by, never a copy).
+export type ToolGate = 'sales' | 'bookings' | 'objects' | 'privileged' | 'core';
+export function moduleGateFor(name: string): ToolGate {
+  if (PRIVILEGED_TOOLS.has(name)) return 'privileged';
+  if (SALES_TOOLS.has(name)) return 'sales';
+  if (BOOKING_TOOLS.has(name)) return 'bookings';
+  if (OBJECT_TOOLS.has(name)) return 'objects';
+  return 'core';
+}
+
 // Dynamic tools: only hand the model the tools for the modules this company has
 // enabled (cheaper context + the agent never offers what the business can't do).
 export function getToolsForCompany(m: CompanyModules): AiTool[] {
