@@ -174,6 +174,7 @@ model Company {
   knowledgeItems      KnowledgeItem[]
   eventTriggers       EventTrigger[]
   webhooks            Webhook[]
+  goals               Goal[]
   refCounters         RefCounter[]
   publicConversations PublicConversation[]
   wallet              Wallet?
@@ -482,6 +483,7 @@ model Agent {
   // Event triggers that wake this agent
   eventTriggers EventTrigger[]
   webhooks      Webhook[]
+  ownedGoals    Goal[]        @relation("GoalOwner")
 
   // Activity
   status              AgentStatus          @default(ONLINE)
@@ -980,6 +982,11 @@ model Task {
   attempts  TaskAttempt[]
   approvals Approval[]
 
+  // Goal decomposition: the goal this task advances (Goal Engine). A goal's
+  // progress rolls up from its tasks; its spend rolls up from their UsageEvents.
+  goalId String?
+  goal   Goal?   @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
   // Who assigned
   assignedById String?
 
@@ -995,6 +1002,65 @@ model Task {
   @@index([dueAt])
   @@index([startAt])
   @@index([parentTaskId])
+  @@index([goalId])
+}
+
+// ========================================
+// GOAL ENGINE — outcomes, not just tasks
+// ========================================
+//
+// A Goal (Master Vision §16) is an outcome the workforce commits to: an owner
+// agent, success criteria, an optional measurable metric (current→target),
+// deadline, and a monetary budget. It decomposes into tasks (Task.goalId); its
+// progress rolls up from the metric or from task completion, and its spend rolls
+// up from its tasks' UsageEvents. `reviewGoals` (cron) advances the status to
+// ACHIEVED / MISSED and emits deadline events — no LLM runs unless there is work.
+enum GoalStatus {
+  DRAFT
+  ACTIVE
+  ACHIEVED
+  MISSED
+  PAUSED
+  CANCELLED
+}
+
+model Goal {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // The primary accountable employee (assigned agents = the agents of its tasks).
+  ownerAgentId String?
+  ownerAgent   Agent?  @relation("GoalOwner", fields: [ownerAgentId], references: [id], onDelete: SetNull)
+
+  title           String
+  description     String? @db.Text
+  successCriteria String? @db.Text
+
+  // Optional measurable metric; when targetValue is set, progress = current/target.
+  metricLabel  String?
+  targetValue  Float?
+  currentValue Float   @default(0)
+  unit         String?
+
+  deadline     DateTime?
+  budgetMicros Int? // monetary budget for the goal (spend rolls up from its tasks)
+
+  status   GoalStatus @default(ACTIVE)
+  progress Int        @default(0) // 0–100, derived (metric or task completion)
+
+  createdByUserId    String?
+  deadlineNotifiedAt DateTime? // so the "deadline approaching" event fires once
+  achievedAt         DateTime?
+
+  tasks Task[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([companyId, status])
+  @@index([ownerAgentId])
 }
 
 enum AttemptStatus {

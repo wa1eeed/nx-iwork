@@ -12,6 +12,7 @@ import {
   CheckCircle,
   CircleDollarSign,
   Gauge,
+  Goal,
   Inbox,
   LayoutGrid,
   Contact,
@@ -90,6 +91,7 @@ export const NAV_SECTIONS: NavSection[] = [
     sectionKey: 'operations',
     items: [
       { href: '/orders', icon: ShoppingBag, labelKey: 'orders' },
+      { href: '/goals', icon: Goal, labelKey: 'goals' },
       { href: '/bookings', icon: CalendarCheck, labelKey: 'bookings', module: 'hasBookings' },
       { href: '/departments', icon: Building2, labelKey: 'departments' },
       { href: '/services', icon: Store, labelKey: 'services', module: 'hasServices' },

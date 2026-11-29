@@ -113,6 +113,17 @@ platform. Branch only — `main` untouched, not deployed.
   like events. Verified: live webhook (POST→202 + task + fireCount; bad token→404)
   and eval (priority order, working-hours). (Conditional execution, one-time UI,
   distributed leases deferred — §15.)
+- **Goal Engine** (`lib/goals/engine.ts`, `docs/GOAL_ENGINE.md`): goal-driven
+  execution. A `Goal` (owner · success criteria · optional metric current→target ·
+  deadline · budget · status) decomposes into tasks (`Task.goalId`). Progress rolls
+  up from the metric or task completion; spend rolls up from the tasks'
+  UsageEvents. `reviewGoals` on the cron tick advances status to **ACHIEVED**
+  (metric reached / all tasks done) or **MISSED** (deadline passed) and fires a
+  deadline-approaching event once — no LLM on an idle tick. New `/goals` workspace
+  (under Operations): create, track progress/spend-vs-budget, decompose into
+  assigned tasks, update metric, mark status. Verified: live (metric 25/50 → 50%)
+  + eval (achieved/missed/notified transitions). (Hard budget enforcement +
+  agent-driven decomposition deferred — §16.)
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

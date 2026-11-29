@@ -46,6 +46,12 @@ connected), Integrations/MCP, Agent tools — with status badges (connected /
 available / needs-connection / not-set-up) and links to each capability's
 workspace. Reuses the AI/search/skills/MCP registries; real counts.
 
+**Goals (`/goals`)** — Operations & Goals: outcomes the workforce commits to
+(`components/dashboard/goals-manager.tsx` over `lib/goals/engine.ts`). Each goal
+shows progress (metric or task completion), deadline, owner, spend-vs-budget and
+its decomposed tasks; `reviewGoals` on the cron tick drives ACHIEVED/MISSED. Under
+the Operations sidebar group. See `docs/GOAL_ENGINE.md`.
+
 **Interactive Virtual Office (`/office`)** — the workforce as a floor of
 department "rooms" (`lib/office/floor.ts` + `components/dashboard/virtual-office.tsx`):
 each department is a room holding its digital employees as desks, the Maestro

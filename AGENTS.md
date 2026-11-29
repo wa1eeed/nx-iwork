@@ -96,6 +96,9 @@ agent runtime)** — never by hiding a button or a page.
   point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
   knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
   content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
+- **Goal Engine** — `lib/goals/engine.ts` (progress rollup from metric/tasks, spend
+  rollup, `reviewGoals` on the cron tick → ACHIEVED/MISSED/deadline), `Goal` +
+  `Task.goalId`, `lib/actions/goals.ts`, `/goals`. See `docs/GOAL_ENGINE.md`.
 - **Scheduler / Event Engine** — `lib/agent/scheduler.ts` (cron schedules, event
   dispatch, due-task runner with priority + working-hours), `lib/agent/events.ts`
   (`dispatchEvent`), `lib/agent/webhooks.ts` + `app/api/webhooks/[token]` (inbound

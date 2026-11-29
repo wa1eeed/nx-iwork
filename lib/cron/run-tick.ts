@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { runDueSchedules, runDueTasks, runDueReminders, runReapStuckTasks } from '@/lib/agent/scheduler';
 import { runDueRenewals } from '@/lib/billing/renewals';
+import { reviewGoals } from '@/lib/goals/engine';
 
 // The single autonomous-engine pass, shared by the HTTP trigger (/api/cron/run,
 // for an external cron) and the in-process self-scheduler (instrumentation.ts,
@@ -14,20 +15,22 @@ export type CronSummary = {
   reminders: Awaited<ReturnType<typeof runDueReminders>>;
   reaped: Awaited<ReturnType<typeof runReapStuckTasks>>;
   renewals: Awaited<ReturnType<typeof runDueRenewals>>;
+  goals: Awaited<ReturnType<typeof reviewGoals>>;
 };
 
 // Run one full pass (scheduled tasks · event tasks · reminders · stuck-task reap ·
 // subscription renewals) and stamp the heartbeat so /api/version can prove the
 // engine is alive.
 export async function runCronWork(): Promise<CronSummary> {
-  const [schedules, events, reminders, reaped, renewals] = await Promise.all([
+  const [schedules, events, reminders, reaped, renewals, goals] = await Promise.all([
     runDueSchedules(),
     runDueTasks(),
     runDueReminders(),
     runReapStuckTasks(),
     runDueRenewals(),
+    reviewGoals(),
   ]);
-  const summary: CronSummary = { schedules, events, reminders, reaped, renewals };
+  const summary: CronSummary = { schedules, events, reminders, reaped, renewals, goals };
   await db.platformSettings.upsert({
     where: { id: 'singleton' },
     create: {
