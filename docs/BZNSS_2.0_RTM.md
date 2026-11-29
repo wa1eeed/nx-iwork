@@ -414,18 +414,21 @@ activation deferred to the deployed env). Evidence = commit + how verified.
 | REQ-RES-02 | `web_search` via a provider-agnostic Search Gateway (budget reserve/settle, per-request metering, normalized results, fail-closed) + Super-Admin `/admin/search` key mgmt | **IMPLEMENTED / DEFERRED_EXT** | 1defab0 · gateway + Brave/Tavily adapters + admin UI render verified; **no live search key — Tavily/Brave live activation deferred to deployed env** |
 | REQ-RES-03 | Research deliverable: sourced report (AgentOutput REPORT + `{url,title,retrievedAt}` provenance) in the Deliverables workspace | **LIVE_VERIFIED** | ea75bbb · Sara M. saved a report with source + retrieval date, shown in `/outputs` |
 | REQ-DOC-01 | Documentation-as-Code governance: AGENTS.md + CLAUDE.md + Definition of Done; RTM/CHANGELOG kept current | **IMPLEMENTED** | this commit · `AGENTS.md`, `CLAUDE.md`, CHANGELOG + this RTM section |
+| REQ-UX-01 | Tenant Business-OS workspace reorg (group by domain, not page-per-feature; real data only): Command Center exec summary, Interactive Org Structure, Performance & FinOps, Deliverables w/ evidence, Agent Inbox, Knowledge & Capabilities, **Interactive Virtual Office** | **LIVE_VERIFIED** | 63fd5ca + this commit · `/office` floor: 8 employees across dept rooms w/ live presence, current activity, open-task load; inspect/message per desk; verified as owner@zahra.demo |
 
 ### Deferred external activation (register, do not live-test until deployed)
 - **Tavily** search provider — free tier (1000 credits/mo, no card). Adapter + admin key entry ready. Enable from `/admin/search` after deploy.
 - **Brave** search provider — ~$5/1000 req, card required. Adapter + admin key entry ready.
 
 ### Remaining (NOT_IMPLEMENTED / PARTIAL) — tracked toward Master Vision
-Full UX/IA transformation (Tenant Business-OS workspaces; Super-Admin domain
-reorg; Design System) · Dynamic Plans + **Entitlement Engine** (server-enforced) ·
+Super-Admin domain reorg (partial — nav grouped; Integration Center/FinOps pending) ·
+Design System consolidation · Dynamic Plans + **Entitlement Engine** (server-enforced) ·
 Credits/Wallet/Billing completion · Company Brain (RAG) · Agent Memory
 optimization (no full-history-per-call) · Skills Engine · MCP client/server ·
 Durable step execution + recovery · Scheduler/Event-engine UI · general Approval
-Lifecycle · DB **RLS** · Interactive Virtual Office · Agent Inbox · Goal Engine ·
-interactive Org Structure · Performance/FinOps dashboards · full **Market
-Intelligence Officer** acceptance scenario (needs search activation + memory +
-scheduler). These stay visible here until done with evidence.
+Lifecycle · DB **RLS** · Goal Engine · full **Market Intelligence Officer**
+acceptance scenario (needs search activation + memory + scheduler). These stay
+visible here until done with evidence. (Delivered this session, see REQ-UX-01:
+Command Center exec summary · Interactive Org Structure · Performance/FinOps ·
+Deliverables w/ evidence · Agent Inbox · Knowledge & Capabilities · Interactive
+Virtual Office.)

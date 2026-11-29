@@ -536,6 +536,7 @@
   "dashboard": {
     "welcomeBack": "Welcome back, {name}",
     "commandCenter": "Command Center",
+    "office": "Virtual Office",
     "overview": "Overview",
     "agents": "AI agents",
     "departments": "Departments",

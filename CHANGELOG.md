@@ -43,6 +43,13 @@ platform. Branch only — `main` untouched, not deployed.
   with `{url,title,retrievedAt}` provenance, shown in the Deliverables workspace.
 - **Engineering governance**: `AGENTS.md` + `CLAUDE.md` (Documentation-as-Code
   policy + Definition of Done).
+- **Business-OS workspace reorg** (group by domain, real data only): Command
+  Center executive summary, Interactive Org Structure (`/departments`), Performance
+  & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox
+  (`/inbox`), Knowledge & Capabilities (`/capabilities`), and the **Interactive
+  Virtual Office** (`/office`) — the workforce as department rooms with live
+  presence, each employee's current activity, open-task load, and inspect/message
+  per desk (`lib/office/floor.ts` + polling `/api/office/floor`). See `docs/UX_IA.md`.
 
 ### Changed
 - AI model selection is per-provider end-to-end (admin add-model chips by

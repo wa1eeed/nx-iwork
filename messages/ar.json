@@ -536,6 +536,7 @@
   "dashboard": {
     "welcomeBack": "مرحباً، {name}",
     "commandCenter": "مركز القيادة",
+    "office": "المكتب الافتراضي",
     "overview": "النظرة العامة",
     "agents": "وكلاء الذكاء",
     "departments": "الأقسام",

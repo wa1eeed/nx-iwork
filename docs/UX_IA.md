@@ -46,6 +46,18 @@ connected), Integrations/MCP, Agent tools — with status badges (connected /
 available / needs-connection / not-set-up) and links to each capability's
 workspace. Reuses the AI/search/skills/MCP registries; real counts.
 
+**Interactive Virtual Office (`/office`)** — the workforce as a floor of
+department "rooms" (`lib/office/floor.ts` + `components/dashboard/virtual-office.tsx`):
+each department is a room holding its digital employees as desks, the Maestro
+(conductor) gets its own room at the head. Every desk shows **real** state — live
+presence (Agent.status), what the employee is doing right now (latest
+TimelineEvent), live open-task load (Task grouped by agent) and completed count —
+and links to inspect (`/agents/[id]`) or message (`/agents/[id]?tab=chat`) that
+employee. Polls `/api/office/floor` so presence stays current without a reload.
+No vanity state: empty rooms aren't drawn, and an employee with no recent
+activity reads "Idle". Complements the `/command` radar (a single orbital cockpit)
+with a spatial, department-grouped view; both reuse the same live agent data.
+
 **Agent Inbox (`/inbox`)** — the unified "what needs you" (`lib/inbox/items.ts`):
 aggregates pending **approvals** (Approval), pending **hires** (JobProposal DRAFT),
 and **deliverables awaiting review** (AgentOutput READY) into one actionable list,
