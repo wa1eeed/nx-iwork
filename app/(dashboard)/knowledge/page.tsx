@@ -8,6 +8,7 @@ import { FaqManager } from '@/components/dashboard/faq-manager';
 import { TriggerManager } from '@/components/dashboard/trigger-manager';
 import { KnowledgeTabs } from '@/components/dashboard/knowledge-tabs';
 import { CompanyBrainManager, type KnowledgeRow } from '@/components/dashboard/company-brain-manager';
+import { WebhooksManager, type WebhookRow } from '@/components/dashboard/webhooks-manager';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export default async function KnowledgePage() {
   const companyId = session?.user?.id ? await getUserCompany(session.user.id) : null;
 
   const en = (await getLocale()) === 'en';
-  const [faqs, triggers, agents, knowledgeItems, departments, indexedRows] = companyId
+  const [faqs, triggers, agents, knowledgeItems, departments, indexedRows, webhooks] = companyId
     ? await Promise.all([
         db.faqItem.findMany({
           where: { companyId },
@@ -62,10 +63,20 @@ export default async function KnowledgePage() {
         }),
         // Which items are semantically indexed (embedding present).
         db.$queryRaw<{ id: string }[]>`SELECT id FROM "KnowledgeItem" WHERE "companyId" = ${companyId} AND "embedding" IS NOT NULL`,
+        db.webhook.findMany({
+          where: { companyId },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, name: true, token: true, isActive: true, secret: true, fireCount: true, lastFiredAt: true, agent: { select: { name: true } } },
+        }),
       ])
-    : [[], [], [], [], [], []];
+    : [[], [], [], [], [], [], []];
 
   const indexed = new Set((indexedRows as { id: string }[]).map((r) => r.id));
+  const webhookRows: WebhookRow[] = (webhooks as typeof webhooks).map((w) => ({
+    id: w.id, name: w.name, token: w.token, agentName: w.agent?.name ?? null,
+    isActive: w.isActive, hasSecret: !!w.secret, fireCount: w.fireCount,
+    lastFiredAt: w.lastFiredAt?.toISOString() ?? null,
+  }));
   const brainRows: KnowledgeRow[] = (knowledgeItems as typeof knowledgeItems).map((k) => ({
     id: k.id, title: k.title, content: k.content, scope: k.scope,
     departmentName: k.department?.name ?? null, category: k.category,
@@ -134,6 +145,20 @@ export default async function KnowledgePage() {
               agentName: t.agent?.name ?? null,
             }))}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{en ? 'Inbound webhooks' : 'ويبهوكات واردة'}</CardTitle>
+          <CardDescription>
+            {en
+              ? 'Let an external system wake an employee with a task by POSTing to a secret URL — an external event source for the Event Engine.'
+              : 'دع نظاماً خارجياً يوقظ موظفاً بمهمة عبر إرسال POST إلى رابط سرّي — مصدر أحداث خارجي لمحرّك الأحداث.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <WebhooksManager webhooks={webhookRows} agents={agents as { id: string; name: string }[]} />
         </CardContent>
       </Card>
     </div>

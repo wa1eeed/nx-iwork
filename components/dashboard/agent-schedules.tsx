@@ -56,6 +56,7 @@ export function AgentSchedules({
   const [freq, setFreq] = useState<Freq>('daily');
   const [hour, setHour] = useState(9);
   const [day, setDay] = useState(0);
+  const [workingHoursOnly, setWorkingHoursOnly] = useState(false);
   const [pending, start] = useTransition();
 
   function submit() {
@@ -68,6 +69,7 @@ export function AgentSchedules({
         cronExpression: toCron(freq, hour, day),
         timezone,
         isActive: true,
+        workingHoursOnly,
       });
       if (res.ok) {
         toast.success(t('added'));
@@ -169,6 +171,10 @@ export function AgentSchedules({
                 </div>
               )}
             </div>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Switch checked={workingHoursOnly} onCheckedChange={setWorkingHoursOnly} />
+              {t('workingHoursOnly')}
+            </label>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => setAdding(false)} disabled={pending}>
                 {t('cancel')}

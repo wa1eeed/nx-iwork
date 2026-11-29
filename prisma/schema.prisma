@@ -173,6 +173,7 @@ model Company {
   faqItems            FaqItem[]
   knowledgeItems      KnowledgeItem[]
   eventTriggers       EventTrigger[]
+  webhooks            Webhook[]
   refCounters         RefCounter[]
   publicConversations PublicConversation[]
   wallet              Wallet?
@@ -480,6 +481,7 @@ model Agent {
 
   // Event triggers that wake this agent
   eventTriggers EventTrigger[]
+  webhooks      Webhook[]
 
   // Activity
   status              AgentStatus          @default(ONLINE)
@@ -835,6 +837,10 @@ model AgentSchedule {
   taskTemplate String @db.Text // The prompt sent to the agent
 
   isActive  Boolean   @default(true)
+  // When true, the schedule only fires during the company's working hours
+  // (CompanyHours); an off-hours occurrence waits until hours resume (missed
+  // off-hours ticks coalesce into one run when the window opens).
+  workingHoursOnly Boolean @default(false)
   lastRunAt DateTime?
   nextRunAt DateTime?
   runCount  Int       @default(0)
@@ -845,6 +851,35 @@ model AgentSchedule {
   @@index([agentId])
   @@index([nextRunAt])
   @@index([isActive, nextRunAt]) // the every-minute runDueSchedules scan
+}
+
+// Inbound webhook — an EXTERNAL event source for the Event Engine. A third-party
+// system POSTs to /api/webhooks/<token>; we create a PENDING task for the target
+// agent (the scheduler then runs it), so an outside event wakes an employee. The
+// token authenticates the call; an optional `secret` enables HMAC-SHA256
+// verification of the raw body. The payload is UNTRUSTED data stored as task
+// context — the agent's tools/permissions still gate every action it takes.
+model Webhook {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agentId   String
+  agent     Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  name         String
+  token        String  @unique // the URL secret: /api/webhooks/<token>
+  secret       String? // optional HMAC-SHA256 key for signature verification
+  taskTemplate String  @db.Text // the instruction given to the agent, + the payload
+  isActive     Boolean @default(true)
+
+  lastFiredAt DateTime?
+  fireCount   Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([agentId])
 }
 
 // ========================================

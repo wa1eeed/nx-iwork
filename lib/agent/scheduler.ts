@@ -13,7 +13,13 @@ import { db } from '@/lib/db';
 import { runAgentTask } from './task';
 import { backoffMs } from './durable';
 import { computeNextRun } from './schedule-time';
+import { isWithinWorkingHours } from './working-hours';
 import { sendBookingReminder } from '@/lib/notifications/booking-emails';
+
+// Autonomous task sources the scheduler runs on its own (chat-logged, event, and
+// external webhook). Manual (TASK_ASSIGNMENT) and scheduled (SCHEDULE) tasks are
+// handled by their own paths.
+const AUTONOMOUS_TRIGGERS = ['EVENT', 'AGENT_TOOL', 'WEBHOOK'];
 
 export interface SchedulerRunSummary {
   due: number;
@@ -117,8 +123,7 @@ export async function runReapStuckTasks(
 
     // Only event/tool tasks auto-retry; a crashed scheduled/manual run is failed
     // (visible, re-runnable by hand) — its next schedule occurrence fires normally.
-    const retryable =
-      (t.triggerType === 'EVENT' || t.triggerType === 'AGENT_TOOL') && t._count.attempts < t.maxAttempts;
+    const retryable = AUTONOMOUS_TRIGGERS.includes(t.triggerType) && t._count.attempts < t.maxAttempts;
     if (retryable) {
       // Recover with the same backoff policy as a normal failure.
       const dueAt = new Date(now.getTime() + backoffMs(t._count.attempts));
@@ -169,6 +174,7 @@ export async function runDueSchedules(
       taskTemplate: true,
       cronExpression: true,
       timezone: true,
+      workingHoursOnly: true,
     },
     take: 100, // bound per tick; the rest fire on the next pass
   });
@@ -177,6 +183,13 @@ export async function runDueSchedules(
   let failed = 0;
 
   for (const s of due) {
+    // Working-hours gate: an off-hours occurrence waits (nextRunAt stays due) until
+    // the window opens, at which point it fires once — missed off-hours ticks
+    // coalesce rather than firing a burst.
+    if (s.workingHoursOnly && !(await isWithinWorkingHours(s.companyId, now, s.timezone))) {
+      continue;
+    }
+
     // Advance the schedule FIRST so a slow/failing run can't cause it to fire
     // repeatedly within the same tick window.
     const next = computeNextRun(s.cronExpression, s.timezone, now);
@@ -229,7 +242,7 @@ export async function runDueTasks(
   const pending = await db.task.findMany({
     where: {
       status: 'PENDING',
-      triggerType: { in: ['EVENT', 'AGENT_TOOL'] },
+      triggerType: { in: AUTONOMOUS_TRIGGERS },
       agentId: { not: null },
       OR: [{ dueAt: null }, { dueAt: { lte: now } }],
       // Guardrails: paused tenants don't run — their pending tasks wait until
@@ -242,7 +255,9 @@ export async function runDueTasks(
       ...(companyId ? { companyId } : {}),
     },
     select: { id: true, companyId: true, agentId: true, dependsOn: true },
-    orderBy: { createdAt: 'asc' },
+    // Queue priority: URGENT/HIGH first within a tick, then oldest-first (FIFO).
+    // Enum order is LOW<MEDIUM<HIGH<URGENT, so 'desc' puts URGENT first.
+    orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
     take: limit,
   });
 

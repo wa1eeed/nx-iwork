@@ -47,6 +47,7 @@ export async function createSchedule(
         timezone: d.timezone,
         taskTemplate: d.taskTemplate,
         isActive: d.isActive,
+        workingHoursOnly: d.workingHoursOnly,
         nextRunAt,
       },
       select: { id: true },

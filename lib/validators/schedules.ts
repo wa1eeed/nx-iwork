@@ -11,6 +11,8 @@ export const scheduleSchema = z.object({
   // The instruction handed to the agent each run.
   taskTemplate: z.string().trim().min(1).max(4000),
   isActive: z.boolean().default(true),
+  // Only fire inside the company's working hours (CompanyHours).
+  workingHoursOnly: z.boolean().default(false),
 });
 
 export type ScheduleInput = z.infer<typeof scheduleSchema>;

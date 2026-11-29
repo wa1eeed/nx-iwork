@@ -96,6 +96,11 @@ agent runtime)** — never by hiding a button or a page.
   point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
   knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
   content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
+- **Scheduler / Event Engine** — `lib/agent/scheduler.ts` (cron schedules, event
+  dispatch, due-task runner with priority + working-hours), `lib/agent/events.ts`
+  (`dispatchEvent`), `lib/agent/webhooks.ts` + `app/api/webhooks/[token]` (inbound
+  external events). One per-minute tick (`lib/cron/run-tick.ts`); no LLM on an idle
+  heartbeat. See `docs/SCHEDULER_EVENT_ENGINE.md`.
 - **Durable execution** — `lib/agent/durable.ts` (error classification,
   retry-with-backoff, dead-letter, cooperative cancellation) + `task.ts` (atomic
   claim) + `scheduler.ts runReapStuckTasks` (crash recovery). On the existing

@@ -101,6 +101,18 @@ platform. Branch only — `main` untouched, not deployed.
   existing Postgres task infra — no external queue. `/agent-work` shows
   retry/dead-letter state + a Cancel button. Verified via real-code eval + live
   cancel. (Step-level durability deferred — Master Vision §11.)
+- **Scheduler & Event Engine** (`docs/SCHEDULER_EVENT_ENGINE.md`): **inbound
+  webhooks** — a new external event source. `POST /api/webhooks/<token>`
+  (`lib/agent/webhooks.ts`) wakes a target employee with a task; token auth +
+  optional HMAC-SHA256 (`X-Signature`), untrusted payload stored as labeled
+  context (the agent's permissions still govern it). Managed on `/knowledge`
+  (secret URL + enable/disable/delete + fire count). Scheduler correctness:
+  `runDueTasks` now honours **queue priority** (URGENT→LOW, then FIFO), and
+  schedules gained an optional **working-hours** gate (`AgentSchedule.workingHoursOnly`
+  + `CompanyHours`, coalescing missed off-hours ticks); WEBHOOK tasks run and retry
+  like events. Verified: live webhook (POST→202 + task + fireCount; bad token→404)
+  and eval (priority order, working-hours). (Conditional execution, one-time UI,
+  distributed leases deferred — §15.)
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

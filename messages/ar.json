@@ -2289,6 +2289,7 @@
     "deleteError": "تعذّر الحذف."
   },
   "agentSchedules": {
+    "workingHoursOnly": "فقط خلال ساعات العمل",
     "days": [
       "الأحد",
       "الإثنين",
