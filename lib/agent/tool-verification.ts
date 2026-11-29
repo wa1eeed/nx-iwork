@@ -42,6 +42,13 @@ const WRITE_VERIFY: Record<
   create_agent: { idOf: (d) => pick(d, ["agentId"]), entity: "agent", claimedValue: (d) => pick(d, ["name"]) },
 };
 
+/** The tenant entity a WRITE tool creates (customer/task/objectRecord/agent), or
+ *  undefined for reads. One source of truth for both verification and the
+ *  activity hub, so the two never drift. */
+export function writeEntityOf(name: string): Entity | undefined {
+  return WRITE_VERIFY[name]?.entity;
+}
+
 function pick(obj: unknown, path: string[]): string | undefined {
   let cur: unknown = obj;
   for (const k of path) {

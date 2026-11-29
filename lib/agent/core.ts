@@ -9,6 +9,7 @@ import { meteredComplete, type MeterConfig } from '@/lib/billing/metered-complet
 import { executeTool, type ToolContext } from './tools';
 import { guardToolExecution, policyBlockResult, type Surface } from './tool-policy';
 import { verifyToolExecution } from './tool-verification';
+import { emitAgentActivity } from './activity';
 import { runIdempotent, prismaIdemStore, fingerprintOperation, idemOutcomeToContent } from '@/lib/runtime/idempotency';
 
 // Safety cap on tool round-trips per turn — a confused model can't loop forever.
@@ -32,7 +33,13 @@ async function executeVerified(
   args: Record<string, unknown>,
   ctx: ToolContext,
 ): Promise<string> {
-  const runVerified = async () => (await verifyToolExecution(name, await executeTool(name, args, ctx), ctx)).content;
+  const runVerified = async () => {
+    const v = await verifyToolExecution(name, await executeTool(name, args, ctx), ctx);
+    // Observability: log the employee's WRITE to the Activity hub with its
+    // verification state + evidence id (fail-safe; reads are skipped inside).
+    await emitAgentActivity({ ctx, tool: name, state: v.state, evidenceId: v.evidenceId });
+    return v.content;
+  };
   if (!IDEMPOTENT_TOOLS.has(name)) return runVerified();
   const outcome = await runIdempotent(
     prismaIdemStore(db),

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { ArrowRight, Sparkles, Gauge, Brain, Database, Network, MessageSquare, FlaskConical } from 'lucide-react';
+import { ArrowRight, Sparkles, Gauge, Brain, Database, Network, MessageSquare, FlaskConical, Wallet } from 'lucide-react';
 import { HolographicAvatar } from '@/components/dashboard/holographic-avatar';
 import { AgentChatPanel } from '@/components/dashboard/agent-chat-panel';
 import { StudioClient, type StudioAgent } from '@/components/dashboard/studio-client';
@@ -10,6 +10,7 @@ import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getUserCompany } from '@/lib/companies';
 import { connectedProviders } from '@/lib/ai/provider-credentials';
+import { getAgentSpend, getTenantBudget } from '@/lib/billing/spend';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { AgentForm, type AgentFormValues } from '@/components/dashboard/agent-form';
@@ -159,6 +160,15 @@ export default async function AgentProfilePage({
     connectedProviders(),
   ]);
   const aiModels = connected.size ? allModels.filter((m) => connected.has(m.provider)) : allModels;
+
+  // Metered spend for THIS employee + the tenant's remaining budget headroom —
+  // surfaced in the profile so the ledger the runtime settles is visible here.
+  const [agentSpend, tenantBudget] = await Promise.all([
+    getAgentSpend(companyId, agent.id),
+    getTenantBudget(companyId),
+  ]);
+  const money = (micros: number, currency: string) =>
+    `${currency === 'USD' ? '$' : ''}${(micros / 1_000_000).toFixed(4)}${currency === 'USD' ? '' : ' ' + currency}`;
   const initialPersona = parsePersonaConfig(agent.personaConfig);
   const initial: AgentFormValues = {
     id: agent.id,
@@ -519,6 +529,48 @@ export default async function AgentProfilePage({
               </div>
             )}
             <p className="mt-2 text-[11px] text-muted-foreground">{t('capNote')}</p>
+          </div>
+
+          {/* Spend & budget — the metered cost this employee actually incurred
+              (UsageEvent) + the tenant's remaining budget headroom (BudgetAccount).
+              Makes the reserve/settle ledger visible in the employee's own view. */}
+          <div className="rounded-2xl border bg-card p-4">
+            <p className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              <Wallet className="h-3.5 w-3.5 dept-accent-text" />
+              Spend &amp; budget
+            </p>
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs text-muted-foreground">Employee cost</span>
+              <span className="text-lg font-bold tabular-nums" dir="ltr">{money(agentSpend.settledMicros, agentSpend.currency)}</span>
+            </div>
+            {agentSpend.reservedMicros > 0 && (
+              <div className="mt-1 flex items-baseline justify-between">
+                <span className="text-[11px] text-muted-foreground">In-flight (reserved)</span>
+                <span className="text-xs font-medium tabular-nums" dir="ltr">{money(agentSpend.reservedMicros, agentSpend.currency)}</span>
+              </div>
+            )}
+            <p className="mt-1 text-[11px] text-muted-foreground">{agentSpend.events} metered call{agentSpend.events === 1 ? '' : 's'}</p>
+
+            {tenantBudget ? (
+              <div className="mt-3 border-t border-border pt-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs text-muted-foreground">Tenant budget left</span>
+                  <span className="text-sm font-semibold tabular-nums" dir="ltr">
+                    {money(tenantBudget.remainingMicros, tenantBudget.currency)}
+                    <span className="font-normal text-muted-foreground"> / {money(tenantBudget.limitMicros, tenantBudget.currency)}</span>
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[hsl(var(--muted))]">
+                  <div
+                    className="h-full dept-accent-bg"
+                    style={{ width: `${tenantBudget.limitMicros > 0 ? Math.min(100, Math.round(((tenantBudget.limitMicros - tenantBudget.remainingMicros) / tenantBudget.limitMicros) * 100)) : 0}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">Fail-closed: a paid call is refused when no budget headroom remains.</p>
+              </div>
+            ) : (
+              <p className="mt-3 border-t border-border pt-3 text-[11px] text-muted-foreground">No budget cap set for this tenant yet.</p>
+            )}
           </div>
 
           {/* EFFECTIVE capabilities: modules ∩ (permissions ∪ skills), matching the
