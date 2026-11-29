@@ -131,10 +131,34 @@ semantically indexed; a banner states when embeddings are off (keyword-only).
 Verified live: the review → Approve loop promoted an `AGENT_INFERENCE` item to
 `OWNER_APPROVED`.
 
+## HR integration — a new hire is Brain-wired from day one
+
+In the hire pipeline (`lib/agent/hr-agent.ts` `onboardAndDeployAgent`, used by both
+recruitment approval and the Maestro's `create_agent`), every new employee is
+granted the `search_knowledge` + `propose_knowledge` tools (unless its allow-list
+is empty, which already means "all"). Cognitive onboarding
+(`lib/agent/cognitive-onboarding.ts`) seeds a PROCEDURAL memory stating the
+approved-knowledge count within the hire's scope (tenant + its department). No
+knowledge is copied and nothing unapproved is granted — the hire simply inherits
+governed, scoped access via retrieval. Verified through the real pipeline: a new
+Marketing hire got the tools, the onboarding memory, immediate access to the
+tenant return policy, and its own department's knowledge (not another's).
+
+## Super-Admin — Knowledge & Embeddings (`/admin/knowledge`)
+
+`lib/admin/knowledge-stats.ts` + the page under the AI Gateway nav domain. Real
+platform-wide numbers: the embedding provider/model/dimensions and whether it is
+configured (reusing `lib/ai/embeddings.ts` — no duplicate provider system),
+knowledge totals with semantic-index coverage, verification/status breakdowns,
+agent-memory totals, and top tenants. It states honestly what is **deferred and
+fail-closed**: paid-embedding usage metering via the Billing/Pricing catalog, a
+multi-provider embedding registry, and per-tenant knowledge/memory/retrieval
+limits & entitlements.
+
 ## Deferred / next
 
-- HR integration: scope a new hire's knowledge/memory access on onboarding.
+- Paid-embedding usage metering (Billing/Pricing) + multi-provider embedding
+  registry + per-tenant knowledge/memory/retrieval limits (surfaced, fail-closed).
+- Provider-agnostic embeddings (today Vertex-only) so the Brain is not
+  irreplaceably bound to one provider.
 - Agent profile knowledge-access panel (memory panel done).
-- Super-Admin embedding-provider registry, usage metering of embeddings, limits.
-- Provider-agnostic embeddings (today Vertex-only) — tracked as a follow-up so the
-  Brain is not irreplaceably bound to one provider.

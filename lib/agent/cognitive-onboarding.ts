@@ -9,7 +9,7 @@ import { saveMemory } from './memory';
 
 export async function cognitiveOnboard(agentId: string, companyId: string): Promise<void> {
   try {
-    const [company, faqs] = await Promise.all([
+    const [company, faqs, self] = await Promise.all([
       db.company.findUnique({
         where: { id: companyId },
         select: { name: true, nameEn: true, industry: true, mainGoal: true, vision: true, brandVoice: true },
@@ -20,8 +20,37 @@ export async function cognitiveOnboard(agentId: string, companyId: string): Prom
         take: 8,
         select: { question: true, answer: true },
       }),
+      db.agent.findUnique({ where: { id: agentId }, select: { departmentId: true } }),
     ]);
     if (!company) return;
+
+    // Initialize the new hire's KNOWLEDGE context: how much approved Company Brain
+    // knowledge it can draw on within its scope (tenant + its department). No data
+    // is copied and nothing unapproved is granted — the agent simply learns it has
+    // a governed knowledge base to rely on (and the search_knowledge tool).
+    const brainCount = await db.knowledgeItem.count({
+      where: {
+        companyId,
+        status: 'ACTIVE',
+        verification: { in: ['OWNER_APPROVED', 'SYSTEM_VERIFIED'] },
+        OR: [
+          { scope: { in: ['TENANT', 'PLATFORM'] } },
+          ...(self?.departmentId ? [{ scope: 'DEPARTMENT' as const, departmentId: self.departmentId }] : []),
+        ],
+      },
+    });
+    await saveMemory({
+      agentId,
+      companyId,
+      summary:
+        `لديك وصول إلى «دماغ الشركة» — المعرفة المؤسسية المعتمدة ضمن نطاقك (الشركة${self?.departmentId ? ' وقسمك' : ''}): ${brainCount} عنصراً. ` +
+        'استند إليها في إجاباتك، واستخدم أداة search_knowledge عند الحاجة قبل التخمين، ولا تخترع ما ليس فيها.',
+      importance: 8,
+      category: 'onboarding',
+      kind: 'PROCEDURAL',
+      source: 'ONBOARDING',
+      verified: true,
+    });
 
     const context = [
       `Business: ${company.name}${company.nameEn ? ` (${company.nameEn})` : ''}.`,

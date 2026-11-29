@@ -1630,6 +1630,7 @@
       "settings": "Platform",
       "models": "Models",
       "providers": "AI providers",
+      "knowledge": "Knowledge & Embeddings",
       "search": "Search providers",
       "pricing": "Pricing",
       "sections": {

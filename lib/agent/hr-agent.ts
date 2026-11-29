@@ -240,6 +240,14 @@ export class HRAgentService {
   async onboardAndDeployAgent(companyId: string, payload: DeployPayload): Promise<string> {
     const resolved = await this.resolvePayload(companyId, payload);
 
+    // Every new hire can use the Company Brain from day one: grant the knowledge
+    // tools unless it already has them (an empty allow-list already means "all").
+    // This grants only tools, never knowledge/permissions that aren't approved.
+    const perms = resolved.data.permissions as string[] | undefined;
+    if (perms && perms.length > 0) {
+      resolved.data.permissions = Array.from(new Set([...perms, 'search_knowledge', 'propose_knowledge']));
+    }
+
     // Step 3 — conflict & redundancy check (skippable via force).
     if (!payload.force) {
       const verdict = await this.verifyRoleConflict(companyId, {

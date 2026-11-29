@@ -71,6 +71,15 @@ platform. Branch only — `main` untouched, not deployed.
   shows kind/verified badges. Verified live (Sara M.): recalled a contact-preference
   memory (B), answered the updated return policy from the new version after a
   supersede (C), and recalled prior research with its source as old-not-new (F).
+- **HR integration + Super-Admin Knowledge & Embeddings** (closing the milestone):
+  every new hire is Brain-wired on onboarding (`lib/agent/hr-agent.ts` grants the
+  knowledge tools; `cognitive-onboarding.ts` seeds a memory of its approved-
+  knowledge scope — nothing unapproved granted). New Super-Admin page
+  `/admin/knowledge` (`lib/admin/knowledge-stats.ts`) shows platform-wide Brain /
+  embedding health (provider/model/dimensions + configured, index coverage,
+  verification & status breakdowns, memories, top tenants), honest about deferred
+  fail-closed scope (paid-embedding metering, multi-provider registry, per-tenant
+  limits). Verified live.
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox
