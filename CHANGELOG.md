@@ -124,6 +124,17 @@ platform. Branch only — `main` untouched, not deployed.
   assigned tasks, update metric, mark status. Verified: live (metric 25/50 → 50%)
   + eval (achieved/missed/notified transitions). (Hard budget enforcement +
   agent-driven decomposition deferred — §16.)
+- **Multi-agent collaboration** (`lib/agent/collaboration.ts`,
+  `docs/COLLABORATION.md`): safe delegation + escalation. `delegate_to_agent` now
+  carries a **delegation lineage** on the task and refuses a hand-off that would
+  **cycle** (target already in the chain, e.g. A→B→A) or exceed **depth 5** — the
+  §16 rule against circular delegation and hand-off storms (`ToolContext.taskId`
+  threads the current task so the guard can read the chain). New
+  **`escalate_to_manager`** tool: an agent escalates work it can't resolve to its
+  supervisor (`Agent.parentId`) as a HIGH task, or — with no manager — to the owner
+  as an approval, always tied to its current task. Escalations surface through the
+  existing approvals/tasks/timeline (no duplicate inbox). Verified via real-code
+  eval (cycle + depth refused; escalation routed to manager-task and owner-approval).
 - **Business-OS workspace reorg** (group by domain, real data only): Command
   Center executive summary, Interactive Org Structure (`/departments`), Performance
   & FinOps (`/performance`), Deliverables with evidence (`/outputs`), Agent Inbox

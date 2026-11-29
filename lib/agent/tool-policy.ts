@@ -73,6 +73,8 @@ const TOOL_META: Record<string, ToolMeta> = {
   search_knowledge: { sideEffect: "read" },
   propose_knowledge: { sideEffect: "write" },
   delegate_to_agent: { sideEffect: "write" },
+  // Escalation creates a task/approval for a manager/owner — a non-sensitive write.
+  escalate_to_manager: { sideEffect: "write" },
   // Drafting a Job Proposal is NOT sensitive — it has no real side effect; the
   // owner's explicit approval on /hire is the actual gate before any hire.
   propose_hire: { sideEffect: "write" },

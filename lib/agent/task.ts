@@ -156,7 +156,7 @@ export async function runAgentTask(
       temperature: agent.temperature,
       maxTokens: agent.maxTokens,
       tools: wantsMcp ? [...baseTools, ...(await getMcpToolsForCompany(companyId))] : baseTools,
-      ctx: { companyId, agentId: agent.id },
+      ctx: { companyId, agentId: agent.id, taskId },
       surface: 'TASK' as const, // autonomous/scheduled/delegated task (REQ-POL-02b)
       meter, // set only for paid platform providers → metered path (reserve→settle)
     });

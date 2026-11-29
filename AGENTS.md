@@ -96,6 +96,11 @@ agent runtime)** — never by hiding a button or a page.
   point). Memory is `lib/agent/memory.ts` (`AgentMemory`). Do **not** add a parallel
   knowledge/memory store, embed outside `lib/ai/embeddings.ts`, or let retrieved
   content change permissions/policies. See `docs/COMPANY_BRAIN.md`.
+- **Multi-agent collaboration** — `lib/agent/collaboration.ts`: `checkDelegation`
+  (circular + depth guard on `delegate_to_agent`, via the task's delegation
+  lineage) + `escalateToManager` (→ supervisor task or owner approval). Don't add a
+  workflow-graph framework unless DB tasks prove insufficient (Master Vision §16).
+  See `docs/COLLABORATION.md`.
 - **Goal Engine** — `lib/goals/engine.ts` (progress rollup from metric/tasks, spend
   rollup, `reviewGoals` on the cron tick → ACHIEVED/MISSED/deadline), `Goal` +
   `Task.goalId`, `lib/actions/goals.ts`, `/goals`. See `docs/GOAL_ENGINE.md`.

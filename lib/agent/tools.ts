@@ -15,6 +15,7 @@ import { createBooking, BookingError, generateDaySlots, checkSlotAvailable, prom
 import { saveMemory, rememberResearch } from './memory';
 import { retrieveKnowledge } from '@/lib/knowledge/retrieval';
 import { createKnowledge } from '@/lib/knowledge/ingest';
+import { checkDelegation, getDelegationChain, escalateToManager } from './collaboration';
 import { dispatchEvent } from './events';
 import { getArchetype } from './archetypes';
 import { sendBookingConfirmation } from '@/lib/notifications/booking-emails';
@@ -24,6 +25,10 @@ import { isMcpTool, callMcpTool } from '@/lib/mcp/registry';
 export interface ToolContext {
   companyId: string;
   agentId: string;
+  // The task this turn is executing, when it is an autonomous task run (not chat).
+  // Used by delegate_to_agent to carry the delegation chain (circular-delegation
+  // and depth guards) and by escalate_to_manager to tie the escalation to its task.
+  taskId?: string;
 }
 
 // Which modules a company has enabled — controls which tools the agent receives.
@@ -468,6 +473,19 @@ export const AGENT_TOOLS: AiTool[] = [
     },
   },
   {
+    name: 'escalate_to_manager',
+    description:
+      'صعّد أمراً إلى مديرك (المسؤول عنك) عندما يتجاوز صلاحياتك أو قدراتك أو يحتاج قراراً أعلى (سياسة، استثناء، مخاطرة، تعارض). إن لم يكن لك مدير، يُصعَّد لصاحب العمل كقرار ينتظره. مرّر سبب التصعيد (reason). استخدمه بدل تجاهل ما لا تستطيع حسمه — ولا تصعّد ما تقدر على إنجازه بأدواتك.',
+    parameters: {
+      type: 'object',
+      properties: {
+        reason: { type: 'string', description: 'سبب التصعيد بوضوح — ما الذي يحتاج قراراً أعلى ولماذا' },
+        context: { type: 'string', description: 'سياق إضافي يساعد المدير على القرار (اختياري)' },
+      },
+      required: ['reason'],
+    },
+  },
+  {
     name: 'list_object_types',
     description:
       'List the custom data types this business tracks (e.g. Patient, Vehicle, Contract, Case) and the fields of each. Call this FIRST to learn what data exists and each field key before querying or creating records.',
@@ -533,7 +551,7 @@ export const AGENT_TOOLS: AiTool[] = [
       'امنحه صلاحياته عبر permissions كقائمة من معرّفات الأدوات الصحيحة فقط: ' +
       'find_customer, list_customers, create_lead, update_lead, create_order, search_catalog, ' +
       'check_availability, list_open_slots, list_bookings, create_booking, update_booking, set_booking_staff, ' +
-      'search_faq, search_knowledge, propose_knowledge, create_task, update_task_status, create_output, delegate_to_agent, request_approval, ' +
+      'search_faq, search_knowledge, propose_knowledge, create_task, update_task_status, create_output, delegate_to_agent, escalate_to_manager, request_approval, ' +
       'query_records, create_record, update_record, save_memory, web_search, web_fetch, save_research_report, use_mcp. ' +
       'اترك permissions فارغة لاستخدام صلاحيات افتراضية مناسبة لنوعه. model: "fast" (سريع/اقتصادي، الافتراضي) أو "smart" (أقوى للتحليل). department اختياري (اسم القسم).',
     parameters: {
@@ -796,6 +814,11 @@ const delegateToAgentArgs = z.object({
   // Optional: run this only AFTER an earlier task finishes (a taskId from a
   // previous delegate_to_agent call) — builds a sequenced multi-agent chain.
   afterTaskId: z.string().trim().optional(),
+});
+
+const escalateArgs = z.object({
+  reason: z.string().trim().min(1).max(1000),
+  context: z.string().trim().max(2000).optional(),
 });
 
 const createTaskArgs = z.object({
@@ -2065,6 +2088,18 @@ export async function executeTool(
         if (!colleague) {
           return fail('لم أجد زميلاً نشطاً بهذا الاسم أو الدور. تحقّق من الوكلاء المتاحين أو نفّذ المهمة بنفسك.');
         }
+        // Circular-delegation + depth guard (Master Vision §16): a target already
+        // in this task's delegation lineage would loop; an over-long chain is
+        // refused so a hand-off storm can't burn tokens endlessly.
+        const chain = await getDelegationChain(ctx.taskId);
+        const guard = checkDelegation(chain, ctx.agentId, colleague.id);
+        if (!guard.allowed) {
+          return fail(
+            guard.reason === 'cycle'
+              ? `لا يمكن تفويض «${colleague.name}» — فقد شارك في سلسلة التفويض هذه (تفويض دائري). نفّذها بنفسك أو صعّدها.`
+              : 'سلسلة التفويض طويلة جداً — نفّذ المهمة بنفسك أو صعّدها بدل تمريرها أبعد.',
+          );
+        }
         // Optional dependency: gate this task behind an earlier one (same tenant).
         let dependsOn: string[] = [];
         if (args.afterTaskId) {
@@ -2086,7 +2121,7 @@ export async function executeTool(
             title: args.task.slice(0, 200),
             description: args.note ? `${args.task}\n\nسياق من الزميل: ${args.note}` : args.task,
             triggerType: 'AGENT_TOOL',
-            triggerSource: { delegatedByAgentId: ctx.agentId },
+            triggerSource: { delegatedByAgentId: ctx.agentId, delegationChain: guard.chain },
             dependsOn,
           },
           select: { id: true },
@@ -2107,6 +2142,23 @@ export async function executeTool(
             ? `فوّضت المهمة إلى ${colleague.name} (${colleague.role})، وستُنفَّذ تلقائياً بعد انتهاء المهمة السابقة.`
             : `فوّضت المهمة إلى ${colleague.name} (${colleague.role})، وسينفّذها تلقائياً.`,
         });
+      }
+
+      case 'escalate_to_manager': {
+        const args = escalateArgs.parse(rawArgs);
+        const res = await escalateToManager({
+          companyId: ctx.companyId,
+          agentId: ctx.agentId,
+          taskId: ctx.taskId,
+          reason: args.reason,
+          context: args.context,
+        });
+        if (!res.ok) return fail('تعذّر التصعيد.');
+        return ok(
+          res.target === 'manager'
+            ? { escalatedTo: res.managerName, taskId: res.taskId, message: `صعّدت الأمر إلى مديرك ${res.managerName}.` }
+            : { escalatedTo: 'owner', approvalId: res.approvalId, message: 'لا يوجد مدير معيّن لك — صعّدت الأمر إلى صاحب العمل ليقرّر.' },
+        );
       }
 
       case 'list_object_types': {
