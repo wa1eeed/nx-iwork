@@ -1623,7 +1623,9 @@
       "services": "Marketplace",
       "plans": "Plans & storage",
       "settings": "Platform",
-      "models": "Models"
+      "models": "Models",
+      "providers": "AI providers",
+      "pricing": "Pricing"
     },
     "plans": {
       "title": "Plans & storage",
