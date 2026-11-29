@@ -38,6 +38,12 @@ Source of truth: `components/dashboard/sidebar.tsx` (`NAV_SECTIONS`). Already
 grouped (Command Center · CRM · Customers · Operations · Workforce · Team ·
 Finance · Configure).
 
+**Agent Inbox (`/inbox`)** — the unified "what needs you" (`lib/inbox/items.ts`):
+aggregates pending **approvals** (Approval), pending **hires** (JobProposal DRAFT),
+and **deliverables awaiting review** (AgentOutput READY) into one actionable list,
+each item linking to where it's resolved (/approvals, /hire, /outputs). Real data,
+no placeholder items. Under Command Center, beside Approvals.
+
 **Business Deliverables (`/outputs`)** — the unified deliverables workspace
 (`components/dashboard/outputs-hub.tsx`): every AgentOutput, filterable by type /
 status / agent + free-text search, with the review lifecycle (approve / publish /

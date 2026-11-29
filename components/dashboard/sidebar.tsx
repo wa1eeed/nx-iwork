@@ -12,6 +12,7 @@ import {
   CheckCircle,
   CircleDollarSign,
   Gauge,
+  Inbox,
   Contact,
   FileText,
   HandCoins,
@@ -66,6 +67,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: '/command', icon: Radar, labelKey: 'commandCenter' },
       { href: '/overview', icon: LayoutDashboard, labelKey: 'overview' },
+      { href: '/inbox', icon: Inbox, labelKey: 'inbox' },
       { href: '/approvals', icon: CheckCircle, labelKey: 'approvals' },
       { href: '/chat', icon: MessageSquare, labelKey: 'chat' },
     ],
