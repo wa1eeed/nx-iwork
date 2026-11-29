@@ -9,18 +9,20 @@ import {
   setProviderEnabled,
   testProviderConnection,
   listProviderCredentials,
+  maskKey,
   MANAGED_PROVIDERS,
   type ProviderCredentialView,
   type ConnectionTestResult,
 } from '@/lib/ai/provider-credentials';
 
 type Result = { ok: true } | { ok: false; error: string };
+type SaveResult = { ok: true; keyHint: string } | { ok: false; error: string };
 
 const providerSchema = z.enum(MANAGED_PROVIDERS);
 
 // Store a provider API key securely (encrypted). The key is accepted here and
 // immediately encrypted at rest; it is never logged or returned to the client.
-export async function saveProviderKey(input: { provider: string; apiKey: string; label?: string }): Promise<Result> {
+export async function saveProviderKey(input: { provider: string; apiKey: string; label?: string }): Promise<SaveResult> {
   const admin = await requireSuperAdmin();
   if (!admin.ok) return { ok: false, error: 'forbidden' };
   const provider = providerSchema.safeParse(input.provider);
@@ -33,7 +35,8 @@ export async function saveProviderKey(input: { provider: string; apiKey: string;
     data: { userId: admin.userId, action: 'provider.key_saved', entityType: 'ProviderCredential', entityId: provider.data },
   });
   revalidatePath('/admin/providers');
-  return { ok: true };
+  // Return only a MASKED hint so the UI can prove a key is stored (never the key).
+  return { ok: true, keyHint: maskKey(apiKey) };
 }
 
 export async function toggleProvider(provider: string, enabled: boolean): Promise<Result> {

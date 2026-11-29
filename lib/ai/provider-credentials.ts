@@ -79,16 +79,31 @@ export interface ProviderCredentialView {
   envFallback: boolean; // an env var exists
   lastTestedAt: Date | null;
   lastTestOk: boolean | null;
+  keyHint: string | null; // masked proof a key is stored (e.g. "••••Ab12"); NEVER the key
+}
+
+/** Masked proof that a key exists — the last 4 chars only, never the key. */
+export function maskKey(plain: string): string {
+  const s = plain.trim();
+  return s.length >= 4 ? `••••${s.slice(-4)}` : '••••';
 }
 
 /** Masked listing for the admin UI — NEVER includes the key. */
 export async function listProviderCredentials(): Promise<ProviderCredentialView[]> {
   const rows = await db.providerCredential.findMany({
-    select: { provider: true, enabled: true, label: true, lastTestedAt: true, lastTestOk: true },
+    select: { provider: true, enabled: true, label: true, lastTestedAt: true, lastTestOk: true, apiKeyEnc: true },
   });
   const byProvider = new Map(rows.map((r) => [r.provider, r]));
   return MANAGED_PROVIDERS.map((provider) => {
     const r = byProvider.get(provider);
+    let keyHint: string | null = null;
+    if (r?.apiKeyEnc) {
+      try {
+        keyHint = maskKey(decrypt(r.apiKeyEnc));
+      } catch {
+        keyHint = "••••"; // key present but undecryptable (ENCRYPTION_KEY rotated)
+      }
+    }
     return {
       provider,
       enabled: r?.enabled ?? false,
@@ -97,6 +112,7 @@ export async function listProviderCredentials(): Promise<ProviderCredentialView[
       envFallback: provider === "vertex" ? isVertexConfigured() : !!ENV_FALLBACK[provider]?.(),
       lastTestedAt: r?.lastTestedAt ?? null,
       lastTestOk: r?.lastTestOk ?? null,
+      keyHint,
     };
   });
 }

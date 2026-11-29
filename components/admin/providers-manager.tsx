@@ -30,9 +30,19 @@ export default function ProvidersManager({ initial }: { initial: ProviderCredent
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="font-semibold">{LABELS[r.provider] ?? r.provider}</div>
-              <div className="text-xs text-gray-500">
-                {r.configured ? 'مفتاح مُخزَّن' : r.envFallback ? 'متغيّر بيئة (bootstrap)' : 'غير مُهيّأ'}
-                {r.lastTestedAt ? ` · آخر اختبار: ${r.lastTestOk ? 'ناجح ✅' : 'فاشل ❌'}` : ''}
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                {r.configured ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-700 dark:bg-green-500/15 dark:text-green-400">
+                    ✓ مفتاح محفوظ{r.keyHint ? <code className="font-mono" dir="ltr">{r.keyHint}</code> : null}
+                  </span>
+                ) : r.envFallback ? (
+                  <span className="text-gray-500">متغيّر بيئة (bootstrap)</span>
+                ) : (
+                  <span className="text-gray-500">غير مُهيّأ</span>
+                )}
+                {r.lastTestedAt && (
+                  <span className="text-gray-500">· آخر اختبار: {r.lastTestOk ? 'ناجح ✅' : 'فاشل ❌'}</span>
+                )}
               </div>
             </div>
             <label className="flex items-center gap-2 text-sm">
@@ -58,7 +68,11 @@ export default function ProvidersManager({ initial }: { initial: ProviderCredent
               <input
                 type="password"
                 autoComplete="off"
-                placeholder="الصق مفتاح الـAPI هنا (لن يظهر بعد الحفظ)"
+                placeholder={
+                  r.configured
+                    ? `مفتاح محفوظ ${r.keyHint ?? ''} — الصق مفتاحاً جديداً لاستبداله`
+                    : 'الصق مفتاح الـAPI هنا (لن يظهر بعد الحفظ)'
+                }
                 className="flex-1 min-w-[220px] rounded border px-3 py-2 text-sm"
                 value={keys[r.provider] ?? ''}
                 onChange={(e) => setKeys((s) => ({ ...s, [r.provider]: e.target.value }))}
@@ -72,8 +86,8 @@ export default function ProvidersManager({ initial }: { initial: ProviderCredent
                     const res = await saveProviderKey({ provider: r.provider, apiKey: keys[r.provider] ?? '' });
                     if (res.ok) {
                       setKeys((s) => ({ ...s, [r.provider]: '' }));
-                      refresh(r.provider, { configured: true, enabled: true });
-                      setRowMsg(r.provider, 'تم الحفظ والتفعيل ✅');
+                      refresh(r.provider, { configured: true, enabled: true, keyHint: res.keyHint });
+                      setRowMsg(r.provider, `تم الحفظ والتفعيل ✅ (${res.keyHint})`);
                     } else setRowMsg(r.provider, `تعذّر الحفظ: ${res.error}`);
                   })
                 }
